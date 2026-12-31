@@ -1,0 +1,5 @@
+{
+  "name": "ship-today",
+  "description": "Prompt to product: a Next.js app with Supabase, Stripe, a brag launch video and a Product Hunt launch, driven by one script.",
+  "version": "0.1.0"
+}
