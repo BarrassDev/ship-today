@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -48,7 +49,6 @@ function sh(cmd, opts = {}) {
 const has = (bin) => sh(WIN ? `where ${bin}` : `command -v ${bin}`, { quiet: true }).ok;
 
 // ---------- Vercel ----------
-const VERCEL_MCP = { type: "http", url: "https://mcp.vercel.com" };
 const vercel = (rest, opts = {}) => sh(`npx --yes vercel ${rest}`, { timeout: 120000, ...opts });
 // The signed-in account name, or "" (never prompts: stdin is closed).
 function vercelUser() {
@@ -140,10 +140,12 @@ function stages(r) {
   const s = m.stages ?? {};
   const missingPrices = paid.filter((p) => !p.stripePriceId).map((p) => p.key);
   const brief = briefProblems(m);
+  const off = (svc) => Array.isArray(m.services) && !m.services.includes(svc);
   return [
     { id: "brief", done: brief.length === 0, next: `fill ship.json: ${brief.join("; ")}` },
     {
       id: "database",
+      skip: off("supabase"),
       done: Boolean(m.supabase?.projectRef && env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY && s.database),
       next: !m.supabase?.projectRef
         ? "pick or create the Supabase project (ask before creating: it can cost money), then `ship-today supabase <ref> <url> <publishable key>`"
@@ -151,7 +153,7 @@ function stages(r) {
     },
     {
       id: "payments",
-      skip: paid.length === 0,
+      skip: paid.length === 0 || off("stripe"),
       done: missingPrices.length === 0 && Boolean(env.STRIPE_SECRET_KEY) && Boolean(env.SUPABASE_SECRET_KEY),
       next: missingPrices.length
         ? `create a Stripe product + price per paid plan with the Stripe MCP (test mode), then \`ship-today set plans.<key>.stripePriceId price_...\` for: ${missingPrices.join(", ")}`
@@ -159,9 +161,9 @@ function stages(r) {
     },
     { id: "build", done: Boolean(s.build), next: "build the core loop in src/app/app, the landing page and pricing copy, then `ship-today done build`" },
     { id: "check", done: Boolean(s.check) && s.check === head(r), next: "`ship-today check` (typecheck, lint, build, smoke test); fix and repeat until it passes" },
-    { id: "deploy", done: Boolean(m.url), next: (m.vercel?.project ? "" : "`ship-today vercel` to link the Vercel project (a person runs `npx vercel login` first); ") + "ask first, then `ship-today deploy --confirm` (pushes .env.local to Vercel and deploys), then `ship-today stripe-webhook`" + (paid.length ? "" : " (skip the webhook: no paid plans)") },
+    { id: "deploy", skip: off("vercel"), done: Boolean(m.url), next: (m.vercel?.project ? "" : "`ship-today vercel` to link the Vercel project (a person runs `npx vercel login` first); ") + "ask first, then `ship-today deploy --confirm` (pushes .env.local to Vercel and deploys), then `ship-today stripe-webhook`" + (paid.length ? "" : " (skip the webhook: no paid plans)") },
     { id: "video", done: Boolean(m.launch?.video), next: "run the brag skill in this repo, then `ship-today set launch.video <path>` and `ship-today frames`" },
-    { id: "launch", done: Boolean(m.launch?.productHuntId), next: "`ship-today launch-kit`, then the Product Hunt MCP flow in references/launch.md; `ship-today set launch.productHuntId <id>`" },
+    { id: "launch", skip: off("producthunt"), done: Boolean(m.launch?.productHuntId), next: "`ship-today launch-kit`, then the Product Hunt MCP flow in references/launch.md; `ship-today set launch.productHuntId <id>`" },
   ];
 }
 // Fingerprint of the code a check covered: a later edit to src/ makes the check stale.
@@ -262,6 +264,8 @@ const commands = {
         { key: "free", name: "Free", price: 0, currency: "usd", interval: "month", features: [] },
         { key: "pro", name: "Pro", price: 900, currency: "usd", interval: "month", features: [], stripePriceId: "" },
       ],
+      agent: pickAgent(),
+      services: userCfg().services ?? DEFAULT_SERVICES,
       supabase: { projectRef: "" },
       url: "",
       launch: { video: "", videoUrl: "", productHuntId: "" },
@@ -286,31 +290,28 @@ const commands = {
         "",
       ].join("\n"),
     );
-    writeJson(path.join(dir, ".mcp.json"), {
-      mcpServers: { supabase: { type: "http", url: "https://mcp.supabase.com/mcp" }, vercel: VERCEL_MCP },
-    });
+    writeMcp(dir, load(dir));
     const gi = path.join(dir, ".gitignore");
     const ignore = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : "";
     if (!/^\.env\*?/m.test(ignore)) fs.appendFileSync(gi, "\n.env*\n");
     fs.appendFileSync(gi, "\n# ship-today\n/launch/frames/\n");
 
     writeWrapper(dir, "codex"); // AGENTS.md: read by Codex, OpenCode and most other tools
+    writeWrapper(dir, pickAgent());
 
     if (!fs.existsSync(path.join(dir, ".git"))) sh("git init -q", { cwd: dir });
     sh("git add -A", { cwd: dir, quiet: true });
     sh('git commit -q -m "Scaffold from Ship Today"', { cwd: dir, quiet: true });
 
     out(`\ncreated ${dir} (Next ${nextMajor}, ${fn}.ts)`);
-    vercelLink(dir);
+    if (load(dir).services.includes("vercel")) vercelLink(dir);
     out("next: fill the brief in ship.json, then `ship-today status`");
   },
 
   // ship-today vercel   link this repo to its Vercel project (`new` does it when signed in)
   vercel() {
     const r = root();
-    const mcp = path.join(r, ".mcp.json");
-    const cur = fs.existsSync(mcp) ? readJson(mcp) : { mcpServers: {} };
-    if (!cur.mcpServers?.vercel) writeJson(mcp, { ...cur, mcpServers: { ...cur.mcpServers, vercel: VERCEL_MCP } });
+    writeMcp(r, load(r));
     if (!vercelLink(r)) process.exit(1);
   },
 
@@ -374,17 +375,11 @@ const commands = {
     const m = load(r);
     m.supabase = { ...(m.supabase ?? {}), projectRef: ref };
     save(r, m);
-    writeJson(path.join(r, ".mcp.json"), {
-      ...(fs.existsSync(path.join(r, ".mcp.json")) ? readJson(path.join(r, ".mcp.json")) : {}),
-      mcpServers: {
-        ...(fs.existsSync(path.join(r, ".mcp.json")) ? readJson(path.join(r, ".mcp.json")).mcpServers : {}),
-        supabase: { type: "http", url: `https://mcp.supabase.com/mcp?project_ref=${ref}` },
-      },
-    });
+    const mcpFile = writeMcp(r, m);
     const pairs = { NEXT_PUBLIC_SUPABASE_URL: url ?? `https://${ref}.supabase.co` };
     if (key) pairs.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = key;
     setEnv(r, pairs);
-    out(`pinned to ${ref}; .mcp.json and .env.local updated${key ? "" : " (publishable key still missing)"}`);
+    out(`pinned to ${ref}; ${mcpFile ?? "no MCP file for this tool"} and .env.local updated${key ? "" : " (publishable key still missing)"}`);
   },
 
   // ship-today env                 what is set and where each value comes from (never prints values)
@@ -608,7 +603,7 @@ commands.addons = () => {
   const plugin = (name) => fs.existsSync(path.join(CLAUDE_HOME, "plugins", "cache", name)) || fs.existsSync(path.join(CLAUDE_HOME, "skills", name));
   const rows = [
     ["brag", plugin("brag"), "launch video (stage 7)", "install the brag plugin in Claude Code"],
-    ["elevenlabs", Boolean(process.env.ELEVENLABS_API_KEY || env.ELEVENLABS_API_KEY), "narration for the video: `ship-today voice`", "put ELEVENLABS_API_KEY in the environment or .env.local (or connect the ElevenLabs MCP)"],
+    ["elevenlabs", Boolean(process.env.ELEVENLABS_API_KEY || env.ELEVENLABS_API_KEY || userCfg().keys?.ELEVENLABS_API_KEY), "narration for the video: `ship-today voice`", "put ELEVENLABS_API_KEY in the environment or .env.local (or connect the ElevenLabs MCP)"],
     ["caveman", plugin("caveman"), "shorter replies during a run, fewer output tokens", "claude plugin marketplace add JuliusBrussee/caveman && claude plugin install caveman@caveman"],
     ["ffmpeg", has("ffmpeg"), "gallery stills: `ship-today frames`", "install ffmpeg"],
     ["stripe cli", has("stripe"), "local webhook testing", "install the Stripe CLI"],
@@ -626,7 +621,7 @@ commands.voice = async () => {
     base = root();
     env = readEnv(base);
   }
-  const key = process.env.ELEVENLABS_API_KEY || env.ELEVENLABS_API_KEY;
+  const key = process.env.ELEVENLABS_API_KEY || env.ELEVENLABS_API_KEY || userCfg().keys?.ELEVENLABS_API_KEY;
   if (!key) fail("ELEVENLABS_API_KEY is not set (environment or .env.local). Narration is optional: skip it, or use the ElevenLabs MCP.");
   const voice = flags.voice && flags.voice !== true ? flags.voice : "cgSgspJ2msm6clMCkdW9"; // Jessica
   const model = flags.model && flags.model !== true ? flags.model : process.env.ELEVENLABS_MODEL || "eleven_multilingual_v2";
@@ -701,10 +696,262 @@ commands.agents = () => {
   }
 };
 
+// ---------- services, and each tool's local MCP file ----------
+const HOME_CFG = path.join(os.homedir(), ".ship-today", "config.json");
+function userCfg() {
+  try {
+    return readJson(HOME_CFG);
+  } catch {
+    return {};
+  }
+}
+function saveUserCfg(c) {
+  fs.mkdirSync(path.dirname(HOME_CFG), { recursive: true });
+  writeJson(HOME_CFG, c);
+}
+function pickAgent() {
+  const k = flags.agent && flags.agent !== true ? String(flags.agent) : userCfg().agent || "claude";
+  if (!AGENTS[k]) fail(`unknown tool "${k}". Run \`ship-today agents\` for the list.`);
+  return k;
+}
+const SERVICES = {
+  supabase: { name: "Supabase", what: "database and sign-in", mcp: "https://mcp.supabase.com/mcp" },
+  stripe: { name: "Stripe", what: "payments", mcp: "https://mcp.stripe.com" },
+  vercel: { name: "Vercel", what: "hosting and deploys", mcp: "https://mcp.vercel.com", login: "npx --yes vercel login", who: () => vercelUser() },
+  producthunt: { name: "Product Hunt", what: "the launch", mcp: "https://mcp.producthunt.com/mcp" },
+  github: { name: "GitHub", what: "a repo for the code", login: "gh auth login", needs: "gh", who: () => (sh("gh auth status", { quiet: true }).ok ? "signed in" : "") },
+  elevenlabs: { name: "ElevenLabs", what: "narration for the launch video", key: "ELEVENLABS_API_KEY" },
+};
+const DEFAULT_SERVICES = ["supabase", "stripe", "vercel", "producthunt"];
+// Where each tool reads project-level MCP servers, and the shape of one entry.
+const MCP_FILES = {
+  claude: { file: ".mcp.json", key: "mcpServers", entry: (url) => ({ type: "http", url }) },
+  cursor: { file: ".cursor/mcp.json", key: "mcpServers", entry: (url) => ({ url }) },
+  copilot: { file: ".vscode/mcp.json", key: "servers", entry: (url) => ({ type: "http", url }) },
+  gemini: { file: ".gemini/settings.json", key: "mcpServers", entry: (url) => ({ httpUrl: url }) },
+  opencode: { file: "opencode.json", key: "mcp", entry: (url) => ({ type: "remote", url, enabled: true }) },
+  codex: { file: ".codex/config.toml", toml: true },
+};
+function mcpUrl(svc, m) {
+  const ref = m?.supabase?.projectRef;
+  return svc === "supabase" && ref ? `${SERVICES.supabase.mcp}?project_ref=${ref}` : SERVICES[svc].mcp;
+}
+// Write the product's services into its tool's MCP file, keeping whatever else is there.
+function writeMcp(dir, m) {
+  const spec = MCP_FILES[m.agent ?? "claude"];
+  if (!spec) return null;
+  const want = (m.services ?? DEFAULT_SERVICES).filter((s) => SERVICES[s]?.mcp);
+  const file = path.join(dir, spec.file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (spec.toml) {
+    let text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    for (const s of want) {
+      text = text.replace(new RegExp(`\\[mcp_servers\\.${s}\\][^\\[]*`), "");
+      text = `${text.replace(/\n*$/, text.trim() ? "\n\n" : "")}[mcp_servers.${s}]\nurl = "${mcpUrl(s, m)}"\n`;
+    }
+    fs.writeFileSync(file, text);
+  } else {
+    const cur = fs.existsSync(file) ? readJson(file) : {};
+    const servers = { ...(cur[spec.key] ?? {}) };
+    for (const s of want) servers[s] = spec.entry(mcpUrl(s, m));
+    writeJson(file, { ...cur, [spec.key]: servers });
+  }
+  return spec.file;
+}
+
+// ---------- the click-through ----------
+const tint = (n) => (s) => (process.stdout.isTTY ? `\x1b[${n}m${s}\x1b[0m` : s);
+const accent = tint("38;5;208"), dim = tint("2"), bold = tint("1"), green = tint("32");
+let inputEnded = false;
+// One question. render() returns the lines to show; onKey returns { value } when answered.
+function ask(render, onKey) {
+  return new Promise((resolve) => {
+    const inp = process.stdin;
+    let lines = 0;
+    const draw = () => {
+      if (lines && process.stdout.isTTY) process.stdout.write(`\x1b[${lines}A\x1b[0J`);
+      const text = render();
+      lines = text.split("\n").length;
+      if (process.stdout.isTTY || text.startsWith("✔")) process.stdout.write(text + "\n");
+    };
+    const finish = (v) => {
+      inp.off("keypress", key);
+      inp.off("end", end);
+      if (inp.isTTY) inp.setRawMode(false);
+      inp.pause();
+      resolve(v);
+    };
+    const key = (str, k = {}) => {
+      if (k.ctrl && k.name === "c") {
+        if (inp.isTTY) inp.setRawMode(false);
+        process.exit(130);
+      }
+      const r = onKey(str, k);
+      draw();
+      if (r) finish(r.value);
+    };
+    const end = () => {
+      inputEnded = true;
+      const r = onKey(undefined, { name: "return" });
+      draw();
+      finish(r.value);
+    };
+    draw();
+    if (inputEnded) return end();
+    readline.emitKeypressEvents(inp);
+    if (inp.isTTY) inp.setRawMode(true);
+    inp.on("keypress", key);
+    inp.once("end", end);
+    inp.resume();
+  });
+}
+const row = (on, o) => `${on ? accent("❯") : " "} ${o.mark ?? ""}${on ? bold(o.label) : o.label}${o.hint ? dim("  " + o.hint) : ""}`;
+function select(title, options, initial) {
+  let i = Math.max(0, options.findIndex((o) => o.value === initial));
+  let done = false;
+  return ask(
+    () => (done ? `✔ ${title} ${accent(options[i].label)}` : [bold(title) + dim("  ↑↓ to move, enter to choose"), ...options.map((o, n) => row(n === i, o))].join("\n")),
+    (s, k) => {
+      if (k.name === "up" || s === "k") i = (i + options.length - 1) % options.length;
+      else if (k.name === "down" || s === "j") i = (i + 1) % options.length;
+      else if (k.name === "return") {
+        done = true;
+        return { value: options[i].value };
+      }
+    },
+  );
+}
+function multiselect(title, options, initial) {
+  const on = new Set(initial);
+  let i = 0;
+  let done = false;
+  const picked = () => options.filter((o) => on.has(o.value));
+  return ask(
+    () =>
+      done
+        ? `✔ ${title} ${accent(picked().map((o) => o.label).join(", ") || "none")}`
+        : [bold(title) + dim("  space to tick, a for all, enter to confirm"), ...options.map((o, n) => row(n === i, { ...o, mark: on.has(o.value) ? green("◉ ") : "◯ " }))].join("\n"),
+    (s, k) => {
+      const v = options[i].value;
+      if (k.name === "up" || s === "k") i = (i + options.length - 1) % options.length;
+      else if (k.name === "down" || s === "j") i = (i + 1) % options.length;
+      else if (k.name === "space") on.has(v) ? on.delete(v) : on.add(v);
+      else if (s === "a") on.size === options.length ? on.clear() : options.forEach((o) => on.add(o.value));
+      else if (k.name === "return") {
+        done = true;
+        return { value: picked().map((o) => o.value) };
+      }
+    },
+  );
+}
+function text(title, { secret = false, hint = "" } = {}) {
+  let v = "";
+  let done = false;
+  const shown = () => (secret ? "•".repeat(v.length) : v);
+  return ask(
+    () => (done ? `✔ ${title} ${accent(secret ? (v ? "saved" : "skipped") : v || "skipped")}` : `${bold(title)}${hint ? dim("  " + hint) : ""}\n${accent("❯")} ${shown()}`),
+    (s, k) => {
+      if (k.name === "return") {
+        done = true;
+        return { value: v.trim() };
+      }
+      if (k.name === "backspace") v = v.slice(0, -1);
+      else if (s && !k.ctrl && !k.meta && s >= " ") v += s;
+    },
+  );
+}
+
+// Sign in to one service and connect it to the chosen tool.
+async function connect(svc, agent, live) {
+  const s = SERVICES[svc];
+  out(`\n${accent("▲")} ${bold(s.name)} ${dim(s.what)}`);
+  const run = (cmd) => spawnSync(cmd, { shell: true, stdio: "inherit" }).status === 0;
+
+  if (s.login) {
+    const who = s.needs && !has(s.needs) ? null : s.who();
+    if (who === null) out(`  ${s.needs} is not installed, so this one is skipped. Install it and run \`ship-today setup\` again.`);
+    else if (who) out(`  ${green("✔")} signed in${who === "signed in" ? "" : ` as ${who}`}`);
+    else if (!live) out(`  sign in yourself: ${s.login}`);
+    else out(run(s.login) ? `  ${green("✔")} signed in` : `  not signed in. Later: ${s.login}`);
+  }
+
+  if (s.key) {
+    const cfg = userCfg();
+    if (process.env[s.key] || cfg.keys?.[s.key]) out(`  ${green("✔")} key found`);
+    else if (!live) out(`  set ${s.key} in your environment`);
+    else {
+      const v = await text(`  ${s.name} API key`, { secret: true, hint: "typed here, kept in ~/.ship-today/config.json; enter to skip" });
+      if (v) saveUserCfg({ ...userCfg(), keys: { ...(userCfg().keys ?? {}), [s.key]: v } });
+    }
+  }
+
+  if (s.mcp) {
+    const spec = MCP_FILES[agent];
+    if (agent === "claude" && has("claude")) {
+      // User scope, so every product has it. A product's own .mcp.json still wins, which is how Supabase gets pinned.
+      const known = !sh(`claude mcp get ${svc}`, { quiet: true }).stdout.includes("No MCP server named");
+      if (!known) sh(`claude mcp add --transport http -s user ${svc} ${s.mcp}`, { quiet: true });
+      out(`  ${green("✔")} ${known ? "already in" : "added to"} Claude Code`);
+      if (!live) out(`  sign in yourself: claude mcp login ${svc}`);
+      else out(run(`claude mcp login ${svc}`) ? `  ${green("✔")} connected` : `  not connected. Later: claude mcp login ${svc}  (or /mcp inside Claude Code)`);
+    } else if (spec) {
+      out(`  goes into ${spec.file} in each product. ${AGENTS[agent].name} asks you to sign in the first time it uses it.`);
+    } else {
+      out(`  ${AGENTS[agent].name} has no project MCP file. Add this server in its settings: ${s.mcp}`);
+    }
+  }
+}
+
+// ship-today setup [--agent x] [--services a,b] [--yes]   pick a tool and services, sign in to each
+commands.setup = async () => {
+  const live = Boolean(process.stdin.isTTY) && !flags.yes;
+  const cfg = userCfg();
+  out(`\n${accent("▲")} ${bold("Ship Today")} ${dim("one idea in, one launched product out")}\n`);
+
+  const agent =
+    flags.agent && flags.agent !== true
+      ? pickAgent()
+      : flags.yes
+        ? cfg.agent || "claude"
+        : await select("Which AI coding tool do you use?", Object.entries(AGENTS).map(([value, a]) => ({ value, label: a.name })), cfg.agent || "claude");
+  const all = Object.entries(SERVICES).map(([value, s]) => ({ value, label: s.name, hint: s.what }));
+  let services =
+    flags.services && flags.services !== true
+      ? String(flags.services).split(",").map((s) => s.trim()).filter(Boolean)
+      : flags.yes
+        ? cfg.services ?? DEFAULT_SERVICES
+        : await multiselect("Which services will your products use?", all, cfg.services ?? DEFAULT_SERVICES);
+  const bad = services.filter((s) => !SERVICES[s]);
+  if (bad.length) fail(`unknown service: ${bad.join(", ")}. Choose from: ${Object.keys(SERVICES).join(", ")}`);
+  saveUserCfg({ ...userCfg(), agent, services });
+
+  commands.install();
+  for (const svc of services) await connect(svc, agent, live);
+
+  // Inside a product: make its local files match.
+  const here = flags.dir ? path.resolve(String(flags.dir)) : process.cwd();
+  if (fs.existsSync(path.join(here, "ship.json"))) {
+    const m = load(here);
+    m.agent = agent;
+    m.services = services;
+    save(here, m);
+    const files = [writeMcp(here, m), writeWrapper(here, agent)].filter(Boolean);
+    out(`\n${green("✔")} this product now uses ${AGENTS[agent].name}${files.length ? `: ${files.join(", ")}` : ""}`);
+    return;
+  }
+
+  out(`\n${green("✔")} saved. New products will be set up for ${AGENTS[agent].name} with ${services.map((s) => SERVICES[s].name).join(", ") || "no services"}.`);
+  if (!live) return out('next: ship-today "your idea"');
+  const idea = await text("What do you want to ship?", { hint: "one line; enter to stop here" });
+  if (!idea) return out('whenever you are ready: ship-today "your idea"');
+  flags.agent = agent;
+  go(idea);
+};
+
 // ship-today "an idea in plain words" [--agent codex]   hand the idea to an AI coding tool
 function go(idea) {
   commands.install();
-  const key = flags.agent && flags.agent !== true ? String(flags.agent) : "claude";
+  const key = pickAgent();
   const a = AGENTS[key];
   if (!a) fail(`unknown tool "${key}". Run \`ship-today agents\` for the list.`);
   if (!a.run) fail(`${a.name} has no terminal command to start from. Run \`ship-today agents ${key}\` in a folder, open it in ${a.name}, and ask it to ship your idea.`);
@@ -722,14 +969,18 @@ const HELP = `ship-today: one idea in, one launched product out.
 
   ship-today "an idea" --agent codex             same, in another tool (see \`ship-today agents\`)
 
-  setup     install, doctor, addons, agents
+  ship-today                                     guided setup: pick your tool and services, sign in to each
+
+  setup     setup, install, doctor, addons, agents
   product   new, status, set, done, supabase, vercel, env
   ship      check, deploy, stripe-webhook
   launch    voice, frames, launch-kit
 `;
 
-if (!command || command === "help" || flags.help) {
+if (command === "help" || flags.help || (!command && !process.stdin.isTTY && !flags.yes)) {
   out(HELP);
+} else if (!command) {
+  await commands.setup(); // bare `npx ship-today`: the click-through
 } else if (commands[command]) {
   await commands[command]();
 } else if (args.length || /\s/.test(command)) {

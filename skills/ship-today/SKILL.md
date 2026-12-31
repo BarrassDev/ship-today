@@ -73,6 +73,14 @@ ship-today new <slug> --name "Name" --tagline "under 60 characters" --parent <fo
 
 Each product is its own repo. Never scaffold inside another project.
 
+`ship.json` records `agent` (the AI tool) and `services` (what the person
+ticked in `ship-today setup`). `new` writes that tool's local MCP file with
+those services. A stage whose service is not in the list shows as `skip` in
+`ship-today status`: leave it skipped, do not build around it. If a service's
+MCP tools are missing when a stage needs them, tell the person to run
+`ship-today setup` in a terminal (it signs in to each one), then carry on with
+what does not need it.
+
 `new` also makes and links the Vercel project (nothing is deployed) and adds
 the Vercel MCP to `.mcp.json`. If it prints "vercel: not signed in", the person
 runs `! npx vercel login` once, then `ship-today vercel`. Do not wait on it:

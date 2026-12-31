@@ -61,9 +61,35 @@ Product Hunt draft were made by Ship Today running on itself.
 npx ship-today "a habit tracker for dog owners"
 ```
 
-That installs the skill if it is missing and opens Claude Code on the idea.
+That installs the skill if it is missing and opens your AI tool on the idea.
 You are asked once, up front, for the go-aheads that cost money or go public.
 Then it runs.
+
+First time? Run it with nothing after it for the guided setup:
+
+```bash
+npx ship-today
+```
+
+```
+▲ Ship Today  one idea in, one launched product out
+
+✔ Which AI coding tool do you use? Claude Code
+? Which services will your products use?  space to tick, a for all, enter to confirm
+❯ ◉ Supabase      database and sign-in
+  ◉ Stripe        payments
+  ◉ Vercel        hosting and deploys
+  ◉ Product Hunt  the launch
+  ◯ GitHub        a repo for the code
+  ◯ ElevenLabs    narration for the launch video
+```
+
+It then goes through the services you ticked one at a time: signs you in,
+connects each one's MCP server to your tool, and finishes by asking what you
+want to ship. Services you leave out are skipped as stages, so a product with
+no Stripe has no payments step. Every new product gets the right local MCP
+file for your tool (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`,
+`.gemini/settings.json`, `.codex/config.toml` or `opencode.json`).
 
 Prefer to install it and keep it?
 
@@ -135,7 +161,8 @@ ship-today help                 everything
 
 | Group | Command | What it does |
 | --- | --- | --- |
-| Setup | `install` | Puts the skill where Claude Code finds it |
+| Setup | `setup` | Guided: pick your tool and services, sign in to each |
+| | `install` | Puts the skill where Claude Code finds it |
 | | `doctor` | Checks Node, git, Vercel sign-in and the optional tools |
 | | `addons` | Shows which optional extras this machine has |
 | | `agents` | Adds Ship Today to other AI coding tools |

@@ -11,4 +11,6 @@ First release.
 - Vercel project linked during the scaffold; deploy pushes keys and records the address.
 - Launch kit: gallery stills from the video and the Product Hunt fields.
 - Wrappers for Codex, Gemini CLI, Cursor, Copilot, Windsurf, Cline, OpenCode and Aider.
+- `npx ship-today` with nothing after it is a guided setup: pick your tool and
+  services, sign in to each, and get the right local MCP file per product.
 - Optional: ElevenLabs narration, caveman, ffmpeg, Stripe CLI.
