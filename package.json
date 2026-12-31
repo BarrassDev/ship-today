@@ -1,6 +1,6 @@
 {
   "name": "ship-today",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One idea in, one launched product out. A Claude Code skill and CLI: Next.js, Supabase, Stripe, a launch video and a Product Hunt launch.",
   "type": "module",
   "bin": {
