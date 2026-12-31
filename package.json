@@ -9,7 +9,9 @@
   "files": [
     "skills",
     ".claude-plugin",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "AGENTS.md"
   ],
   "engines": {
     "node": ">=20"
@@ -22,7 +24,27 @@
     "nextjs",
     "supabase",
     "stripe",
-    "product-hunt"
+    "product-hunt",
+    "cli",
+    "ai",
+    "agent",
+    "codex",
+    "cursor",
+    "gemini",
+    "copilot",
+    "vercel",
+    "saas",
+    "boilerplate",
+    "launch"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "homepage": "https://ship-today-site.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BarrassDev/ship-today.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BarrassDev/ship-today/issues"
+  },
+  "author": "Joshua Barrass (https://github.com/BarrassDev)"
 }

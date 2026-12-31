@@ -294,6 +294,8 @@ const commands = {
     if (!/^\.env\*?/m.test(ignore)) fs.appendFileSync(gi, "\n.env*\n");
     fs.appendFileSync(gi, "\n# ship-today\n/launch/frames/\n");
 
+    writeWrapper(dir, "codex"); // AGENTS.md: read by Codex, OpenCode and most other tools
+
     if (!fs.existsSync(path.join(dir, ".git"))) sh("git init -q", { cwd: dir });
     sh("git add -A", { cwd: dir, quiet: true });
     sh('git commit -q -m "Scaffold from Ship Today"', { cwd: dir, quiet: true });
@@ -640,12 +642,76 @@ commands.voice = async () => {
   out(file);
 };
 
-// ship-today "an idea in plain words"   hand the idea to Claude Code with the skill loaded
+// ---------- other AI coding tools ----------
+// Claude Code loads the skill natively. Every other tool gets a small wrapper file
+// in the project that points it at the same SKILL.md, so there is one source of truth.
+const SKILL_MD = path.join(INSTALLED, "SKILL.md").replaceAll("\\", "/");
+const WRAPPER = `## Ship Today
+
+When asked to build, ship or launch a product, or when this folder has a ship.json,
+follow the Ship Today skill: read ${SKILL_MD} in full and do what it says.
+
+- Its \`references/\` folder sits beside that file. Read the one a stage points to.
+- \`ship-today <command>\` is on the PATH, or run \`npx ship-today <command>\`. \`ship-today status\` says what comes next.
+- It expects the Supabase, Stripe and Product Hunt MCP servers to be connected in this tool.
+- Where it names the brag skill and you do not have it, make the launch video another way or skip that stage.
+`;
+const MARK = "<!-- ship-today -->";
+// file: where the tool reads instructions. own: the file is ours alone (else we add a marked block).
+// run: how to start the tool on a prompt from a terminal, where it has one.
+const AGENTS = {
+  claude: { name: "Claude Code", run: (idea) => `claude "/ship-today ${idea}"` },
+  codex: { name: "OpenAI Codex CLI", file: "AGENTS.md", run: (idea, p) => `codex "${p}"` },
+  gemini: { name: "Gemini CLI", file: "GEMINI.md", run: (idea, p) => `gemini -i "${p}"` },
+  cursor: { name: "Cursor", file: ".cursor/rules/ship-today.mdc", own: true, front: "---\ndescription: Ship Today, prompt to product. Use when building, shipping or launching a product, or when ship.json exists.\nalwaysApply: false\n---\n\n", run: (idea, p) => `cursor-agent "${p}"` },
+  copilot: { name: "GitHub Copilot", file: ".github/copilot-instructions.md" },
+  windsurf: { name: "Windsurf", file: ".windsurf/rules/ship-today.md", own: true },
+  cline: { name: "Cline", file: ".clinerules/ship-today.md", own: true },
+  opencode: { name: "OpenCode", file: "AGENTS.md", run: (idea, p) => `opencode --prompt "${p}"` },
+  aider: { name: "Aider", file: "CONVENTIONS.md" },
+};
+function writeWrapper(dir, key) {
+  const a = AGENTS[key];
+  if (!a?.file) return null;
+  const file = path.join(dir, a.file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (a.own) fs.writeFileSync(file, (a.front ?? "") + WRAPPER);
+  else {
+    const cur = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    if (cur.includes(MARK)) return a.file;
+    fs.writeFileSync(file, `${cur.replace(/\n*$/, cur ? "\n\n" : "")}${MARK}\n${WRAPPER}`);
+  }
+  return a.file;
+}
+
+// ship-today agents [name ...|all]   add Ship Today to other AI coding tools in this folder
+commands.agents = () => {
+  const names = args.length ? (args.includes("all") ? Object.keys(AGENTS) : args) : [];
+  if (!names.length) {
+    out("ship-today agents <name ...|all>   writes a wrapper into this folder that points the tool at the skill\n");
+    for (const [k, a] of Object.entries(AGENTS)) out(`  ${k.padEnd(9)} ${a.name.padEnd(17)} ${a.file ?? "native skill (ship-today install)"}`);
+    return;
+  }
+  commands.install();
+  const dir = flags.dir ? path.resolve(String(flags.dir)) : process.cwd();
+  for (const n of names) {
+    if (!AGENTS[n]) fail(`unknown tool "${n}". Run \`ship-today agents\` for the list.`);
+    const f = writeWrapper(dir, n);
+    out(f ? `${n}: ${f}` : `${n}: nothing to write, the skill is installed`);
+  }
+};
+
+// ship-today "an idea in plain words" [--agent codex]   hand the idea to an AI coding tool
 function go(idea) {
   commands.install();
-  if (!has("claude")) fail("Claude Code is not installed: https://claude.com/claude-code");
-  const prompt = `/ship-today ${idea}`.replace(/"/g, "'");
-  const r = spawnSync(`claude "${prompt}"`, { shell: true, stdio: "inherit" });
+  const key = flags.agent && flags.agent !== true ? String(flags.agent) : "claude";
+  const a = AGENTS[key];
+  if (!a) fail(`unknown tool "${key}". Run \`ship-today agents\` for the list.`);
+  if (!a.run) fail(`${a.name} has no terminal command to start from. Run \`ship-today agents ${key}\` in a folder, open it in ${a.name}, and ask it to ship your idea.`);
+  idea = idea.replace(/"/g, "'");
+  const cmd = a.run(idea, `Read ${SKILL_MD} in full and follow it. The idea: ${idea}`);
+  if (!has(cmd.split(" ")[0])) fail(`${a.name} is not installed (no \`${cmd.split(" ")[0]}\` on the PATH).`);
+  const r = spawnSync(cmd, { shell: true, stdio: "inherit" });
   process.exit(r.status ?? 1);
 }
 
@@ -654,7 +720,9 @@ const HELP = `ship-today: one idea in, one launched product out.
   ship-today "a habit tracker for dog owners"    start a product (opens Claude Code)
   ship-today status                              where this product is and what comes next
 
-  setup     install, doctor, addons
+  ship-today "an idea" --agent codex             same, in another tool (see \`ship-today agents\`)
+
+  setup     install, doctor, addons, agents
   product   new, status, set, done, supabase, vercel, env
   ship      check, deploy, stripe-webhook
   launch    voice, frames, launch-kit

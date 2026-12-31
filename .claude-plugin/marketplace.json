@@ -1,0 +1,11 @@
+{
+  "name": "ship-today",
+  "owner": { "name": "Joshua Barrass", "url": "https://github.com/BarrassDev" },
+  "plugins": [
+    {
+      "name": "ship-today",
+      "source": "./",
+      "description": "One idea in, one launched product out: Next.js, Supabase, Stripe, a launch video and a Product Hunt launch."
+    }
+  ]
+}
