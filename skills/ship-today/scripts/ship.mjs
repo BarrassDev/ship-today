@@ -955,6 +955,21 @@ function mcpUrl(svc, m) {
   const ref = m?.supabase?.projectRef;
   return svc === "supabase" && ref ? `${SERVICES.supabase.mcp}?project_ref=${ref}` : svcOf(m, svc).mcp;
 }
+// The Ship Today library: guidance the AI tool reads before it researches. Free entries need
+// no account; a key from the site (`ship-today library <key>`) opens the rest on the Pro plan.
+const LIBRARY = { name: "ship-today", mcp: "https://ship-today-site.vercel.app/api/mcp", site: "https://ship-today-site.vercel.app" };
+const LIBRARY_KEY = /^st_[A-Za-z0-9_-]{32}$/;
+// Claude Code gets the library at user scope, so every product has it and the key never
+// lands in a product's files. Returns what happened, for the caller to print.
+function libraryConnect(key = userCfg().libraryKey) {
+  if (!has("claude")) return "no-claude";
+  const got = sh(`claude mcp get ${LIBRARY.name}`, { quiet: true });
+  const known = !(got.stdout + got.stderr).includes("No MCP server named");
+  if (known && !key) return "already";
+  if (known) sh(`claude mcp remove ${LIBRARY.name} -s user`, { quiet: true });
+  const header = key ? ` --header "Authorization: Bearer ${key}"` : "";
+  return sh(`claude mcp add --transport http -s user ${LIBRARY.name} ${LIBRARY.mcp}${header}`, { quiet: true }).ok ? (key ? "keyed" : "added") : "failed";
+}
 // Write the product's services into its tool's MCP file, keeping whatever else is there.
 function writeMcp(dir, m) {
   const spec = MCP_FILES[m.agent ?? "claude"];
@@ -964,15 +979,17 @@ function writeMcp(dir, m) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (spec.toml) {
     let text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-    for (const s of want) {
+    for (const [s, url] of [...want.map((w) => [w, mcpUrl(w, m)]), [LIBRARY.name, LIBRARY.mcp]]) {
       text = text.replace(new RegExp(`\\[mcp_servers\\.${s}\\][^\\[]*`), "");
-      text = `${text.replace(/\n*$/, text.trim() ? "\n\n" : "")}[mcp_servers.${s}]\nurl = "${mcpUrl(s, m)}"\n`;
+      text = `${text.replace(/\n*$/, text.trim() ? "\n\n" : "")}[mcp_servers.${s}]\nurl = "${url}"\n`;
     }
     fs.writeFileSync(file, text);
   } else {
     const cur = fs.existsSync(file) ? readJson(file) : {};
     const servers = { ...(cur[spec.key] ?? {}) };
     for (const s of want) servers[s] = spec.entry(mcpUrl(s, m));
+    // The library, without a key: product files get committed. Claude Code has it at user scope instead.
+    if ((m.agent ?? "claude") !== "claude") servers[LIBRARY.name] ??= spec.entry(LIBRARY.mcp);
     writeJson(file, { ...cur, [spec.key]: servers });
   }
   return spec.file;
@@ -1161,6 +1178,23 @@ commands.connect = async () => {
   if (!live && m.services.length) out("one step for a person: run `ship-today connect` in a terminal in this folder. It opens each sign-in in the browser. Then restart the AI tool here so the new servers load.");
 };
 
+// ship-today library          connect the Ship Today library to the AI tool (free entries)
+// ship-today library <key>    the same with the person's key from the site, which opens Pro
+commands.library = () => {
+  const key = args[0];
+  if (key && !LIBRARY_KEY.test(key)) fail(`that is not a Ship Today key. Make one at ${LIBRARY.site}/app`);
+  if (key) saveUserCfg({ ...userCfg(), libraryKey: key });
+  const did = libraryConnect();
+  const keyed = Boolean(userCfg().libraryKey);
+  if (did === "no-claude") {
+    out(`The library is an MCP server at ${LIBRARY.mcp}`);
+    out(`New products get it in their MCP file. ${keyed ? "To use your key there, add this header in your tool's MCP settings:" : "It reads the free entries."}`);
+    if (keyed) out(`  Authorization: Bearer ${userCfg().libraryKey}`);
+  } else if (did === "failed") fail(`could not add the server. By hand: claude mcp add --transport http -s user ${LIBRARY.name} ${LIBRARY.mcp}`);
+  else out(`${did === "already" ? "already connected" : "connected"} to Claude Code${keyed ? " with your key" : " (free entries)"}. Restart Claude Code to load it.`);
+  if (!keyed) out(`Pro opens the whole library: ${LIBRARY.site}/pricing   then: ship-today library <your key>`);
+};
+
 // ship-today setup [--agent x] [--services a,b] [--yes]   pick a tool and services, sign in to each
 commands.setup = async () => {
   const live = Boolean(process.stdin.isTTY) && !flags.yes;
@@ -1186,6 +1220,7 @@ commands.setup = async () => {
 
   commands.install();
   for (const svc of services) await connect(svc, agent, live);
+  if (agent === "claude" && ["added", "keyed"].includes(libraryConnect())) out(`\n${green("✔")} Ship Today library added to Claude Code`);
 
   // Inside a product: make its local files match.
   const here = flags.dir ? path.resolve(String(flags.dir)) : process.cwd();
@@ -1233,7 +1268,7 @@ const HELP = `ship-today: one idea in, one launched product out.
 
   ship-today                                     guided setup: pick your tool and services, sign in to each
 
-  setup     setup, install, doctor, addons, agents
+  setup     setup, install, doctor, addons, agents, library
   stack     services, connect, skills, skills add, scaffold
   product   new, status, set, done, supabase, vercel, env
   ship      check, deploy, stripe-webhook

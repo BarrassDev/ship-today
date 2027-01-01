@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- The Ship Today library: guidance your AI tool reads before it researches.
+  Stack presets with their skills already found, UI library recipes, selling,
+  launch content, hardening and local automation. One entry on each shelf is
+  free; Pro opens the rest.
+- `ship-today library` connects it to Claude Code. `ship-today library <key>`
+  connects it with your key from the site. Setup adds it by itself, and new
+  products for other tools get it in their MCP file.
+- At the end of a run your AI can add the product to the Shipped wall for you.
+
 ## 0.2.0
 
 - Any stack. Say it in the idea ("a Tauri desktop app", "an Expo app", "a Go

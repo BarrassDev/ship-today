@@ -61,6 +61,30 @@ Rules that hold the whole way:
   (sign-ins such as `npx vercel login`, keys to paste), and keep working on
   everything that does not depend on it.
 
+## The library
+
+Ship Today has a library written for you: stack presets with their skills
+already found, UI library recipes, selling, launch content, hardening and
+local automation, each checked against the official docs. It is an MCP server
+named `ship-today` (tools `search_library`, `get_entry`, `add_to_wall`,
+`account`). In tools that list skills from MCP servers, its entries also show
+up as skills named `ship-today:<entry>`.
+
+- **Search before you research.** At the start of every stage, call
+  `search_library` with a few words about the job, then `get_entry` on the
+  best match, and follow it in place of your own research. Each shelf has a
+  free index entry (`preset-start`, `ui-start`, `selling-start`,
+  `content-start`, `hardening-start`, `automation-start`).
+- **At layer 0**, a preset for the stack (`search_library` with shelf
+  `presets`) replaces the research it covers: take its recipe and its skill
+  list, and research only what it leaves open.
+- **Pro.** Some entries need the Pro plan. When a tool says so, tell the
+  person once, in one line, with the link it gives. Then carry on without it.
+  Never ask twice in a run, and never stop for it.
+- **Not loaded?** ToolSearch for `ship-today`. If it is not there, the person
+  runs `ship-today library` once (`ship-today library <key>` with a Pro key)
+  and restarts the tool. Carry on without it meanwhile.
+
 ## Stages
 
 ### 0. Idea check (before any code)
@@ -256,6 +280,10 @@ ship-today frames                     # stills for the Product Hunt gallery
 `ship-today launch-kit`, then follow `references/launch.md`. The launch is a draft
 until the person picks a day and approves the preview. Never schedule on your
 own judgement.
+
+Once the product is live, offer to list it on the Shipped wall: with the
+person's yes, call `add_to_wall` (name, https address, one-line tagline). It
+needs their key; without one, give them the link the tool returns.
 
 ## Optional add-ons
 

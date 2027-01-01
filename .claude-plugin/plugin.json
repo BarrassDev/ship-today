@@ -1,5 +1,5 @@
 {
   "name": "ship-today",
   "description": "Prompt to product on any stack: researches the stack and collects its skills, then builds, ships, makes a brag launch video and launches on Product Hunt, driven by one script. Next.js, Supabase and Stripe by default.",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
