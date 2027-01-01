@@ -115,6 +115,10 @@ callback is `https://<ref>.supabase.co/auth/v1/callback`.
 - `getAccount()` also returns `subscriptionStatus` and `currentPeriodEnd`. A
   failed renewal keeps the plan with the status `past_due` while Stripe
   retries the card; the plan goes back to free when Stripe gives up.
+- `next.config.ts` already sends four baseline headers (no framing, no type
+  guessing, a referrer policy, and a short content security policy). Keep
+  them, and merge any fuller policy into the same `headers()` rather than
+  adding a second one.
 - Never show a service's own error text to the person. Say what happened in
   plain words, as the login page does.
 - `ship.json` is imported by `src/lib/config.ts`. Plans, prices and copy on the

@@ -32,6 +32,15 @@ copy of these files; new ones get the fixes.
 - The login page says what went wrong in plain words instead of showing the
   sign-in service's error text.
 - `getAccount()` returns the subscription status and the period end.
+- New products send four baseline security headers, and the login page
+  explains a sign-in link that did not work.
+- Checkout sends someone already on a plan back to their page instead of
+  charging them again.
+- `deploy` notes that Vercel's free plan is for non-commercial use when the
+  product has a paid plan.
+- The CLI no longer passes a flagged skill's own name or path to the shell
+  or the disk unchecked, and the file that can hold keys is readable by its
+  owner only.
 
 ## 0.4.0
 

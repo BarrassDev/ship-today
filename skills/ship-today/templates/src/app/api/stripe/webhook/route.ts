@@ -67,6 +67,9 @@ export async function POST(request: Request) {
   }
 
   // A 500 makes Stripe retry, so a failed write is not a lost payment.
-  if (failure) return new Response(failure.message, { status: 500 });
+  if (failure) {
+    console.error("stripe webhook:", event.type, failure.message);
+    return new Response("Could not record the event", { status: 500 });
+  }
   return Response.json({ received: true });
 }

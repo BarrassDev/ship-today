@@ -48,6 +48,23 @@ function sh(cmd, opts = {}) {
 }
 const has = (bin) => sh(WIN ? `where ${bin}` : `command -v ${bin}`, { quiet: true }).ok;
 
+// What `new` adds to the preset's next.config.ts. A fuller content security policy is the check stage's job.
+const NEXT_HEADERS = `  // Sent with every response: other sites cannot frame the pages, and browsers do not guess file types.
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+        ],
+      },
+    ];
+  },
+`;
+
 // ---------- Vercel ----------
 const vercel = (rest, opts = {}) => sh(`npx --yes vercel ${rest}`, { timeout: 120000, ...opts });
 // The signed-in account name, or "" (never prompts: stdin is closed).
@@ -367,6 +384,14 @@ const commands = {
       path.join(dir, "src", `${fn}.ts`),
       fs.readFileSync(path.join(TEMPLATES, "proxy.ts.tpl"), "utf8").replaceAll("__FN__", fn),
     );
+
+    // Baseline security headers, written into the generator's own config file.
+    const nextConfig = path.join(dir, "next.config.ts");
+    const slot = "  /* config options here */\n";
+    if (fs.existsSync(nextConfig)) {
+      const before = fs.readFileSync(nextConfig, "utf8").replace(/\r\n/g, "\n");
+      if (before.includes(slot)) fs.writeFileSync(nextConfig, before.replace(slot, NEXT_HEADERS));
+    }
 
     // The page title and description come from ship.json, not "Create Next App".
     const layout = path.join(dir, "src", "app", "layout.tsx");
@@ -702,6 +727,7 @@ TODO Three of each, specific to this product.
     for (const x of report.findings.filter((y) => y.severity !== "info")) out(`${bad.includes(x) ? "FAIL" : "note"} ${x.path ?? ""}  ${x.message}`);
     if (bad.length) fail("DESIGN.md does not pass: fix the FAIL lines (contrast counts: text must be readable), then run this again.");
     const fmt = flags.export && flags.export !== true ? String(flags.export) : isNext(m) ? "css-tailwind" : "css-vars";
+    if (!/^[\w-]+$/.test(fmt)) fail(`not an export format: ${fmt}`);
     const exp = sh(`npx --yes @google/design.md export DESIGN.md --format ${fmt}`, { cwd: r, stdio: ["ignore", "pipe", "pipe"], timeout: 180000 });
     if (exp.ok && exp.stdout.trim()) {
       fs.mkdirSync(path.join(r, "design"), { recursive: true });
@@ -898,6 +924,7 @@ TODO Three of each, specific to this product.
       save(r, m);
     }
     out(`deployed: ${url}`);
+    if ((m.plans ?? []).some((p) => p.price > 0)) out(`note: Vercel's terms allow its free Hobby plan for "personal or non-commercial use" only. Before this product takes real money, move the project to a paid Vercel plan or another host.`);
     out(`ship.json url = ${m.url}  (set your real domain with \`ship-today set url https://...\`)`);
     out("then: add <url>/auth/callback to Supabase > Authentication > URL Configuration (a person does this)");
   },
@@ -1001,7 +1028,7 @@ commands.voice = async () => {
   if (!key) fail("ELEVENLABS_API_KEY is not set (environment or .env.local). Narration is optional: skip it, or use the ElevenLabs MCP.");
   const voice = flags.voice && flags.voice !== true ? flags.voice : "cgSgspJ2msm6clMCkdW9"; // Jessica
   const model = flags.model && flags.model !== true ? flags.model : process.env.ELEVENLABS_MODEL || "eleven_multilingual_v2";
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": key, "Content-Type": "application/json" },
     body: JSON.stringify({ text, model_id: model }),
@@ -1071,8 +1098,11 @@ function addSkills(specs) {
     const audit = sec.gen ? `${sec.gen}, socket ${sec.socket}, snyk ${sec.snyk}` : "no audit";
     // A skill is instructions the model will follow. One the audit flags does not stay, unless a person says so.
     if (sec.flagged && !flags.force) {
-      sh(`npx --yes skills remove ${got.name} --yes`, { cwd: r, stdio: ["ignore", "pipe", "pipe"], timeout: 120000 });
-      fs.rmSync(got.path, { recursive: true, force: true });
+      // The name and path come from the skill that was just flagged: neither reaches a shell or
+      // the disk unless it is a plain name and a folder inside this product.
+      if (/^[\w.-]+$/.test(String(got.name))) sh(`npx --yes skills remove ${got.name} --yes`, { cwd: r, stdio: ["ignore", "pipe", "pipe"], timeout: 120000 });
+      const inside = path.relative(r, path.resolve(String(got.path ?? "")));
+      if (inside && !inside.startsWith("..") && !path.isAbsolute(inside)) fs.rmSync(path.resolve(got.path), { recursive: true, force: true });
       out(`REFUSED ${spec}: the audit flagged it (${audit}). ${sec.details ?? ""}`);
       refused = true;
       continue;
@@ -1158,6 +1188,10 @@ function userCfg() {
 function saveUserCfg(c) {
   fs.mkdirSync(path.dirname(HOME_CFG), { recursive: true });
   writeJson(HOME_CFG, c);
+  // It can hold keys: readable by this user only (no effect on Windows, where the profile folder already is).
+  try {
+    fs.chmodSync(HOME_CFG, 0o600);
+  } catch {}
 }
 function pickAgent() {
   const k = flags.agent && flags.agent !== true ? String(flags.agent) : userCfg().agent || "claude";
@@ -1212,6 +1246,8 @@ const LIBRARY_KEY = /^st_[A-Za-z0-9_-]{32}$/;
 // lands in a product's files. Returns what happened, for the caller to print.
 function libraryConnect(key = userCfg().libraryKey) {
   if (!has("claude")) return "no-claude";
+  // The key goes into a shell line: a value that is not a key (a hand-edited config) is dropped.
+  if (key && !LIBRARY_KEY.test(key)) key = "";
   const got = sh(`claude mcp get ${LIBRARY.name}`, { quiet: true });
   const known = !(got.stdout + got.stderr).includes("No MCP server named");
   if (known && !key) return "already";

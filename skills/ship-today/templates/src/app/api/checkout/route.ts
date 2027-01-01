@@ -13,6 +13,8 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const plan = plans.find((p) => p.key === form.get("plan"));
   if (!plan?.stripePriceId) return new Response("Unknown plan", { status: 400 });
+  // Nobody pays twice for the plan they are on.
+  if (account.plan === plan.key) return NextResponse.redirect(`${origin}/app`, 303);
 
   const metadata = { user_id: account.user.id, plan: plan.key };
   const subscription = plan.interval !== "once";

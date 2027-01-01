@@ -356,6 +356,11 @@ ship-today stripe-webhook             # creates the endpoint, writes the signing
 ship-today deploy --confirm           # again, so the host has the webhook secret
 ```
 
+Vercel's terms allow its free Hobby plan for personal or non-commercial use
+only. Building and testing there is fine; tell the person once that a product
+taking real money needs a paid Vercel plan or another host (`deploy` prints
+the same note).
+
 If Vercel is not signed in, the person runs `! npx vercel login` once. Then
 they add `<url>/auth/callback` to the Supabase redirect list (the script
 prints the reminder; the MCP cannot change auth settings). Finish by signing
@@ -430,6 +435,8 @@ to add the rest. Use one when it is on; never stop a run to ask for one.
   use it. Otherwise, with `ELEVENLABS_API_KEY` set,
   `ship-today voice "line" --out launch/voice-01.mp3` makes one line of
   narration. Write the script to complement the picture, not read it out.
+  ElevenLabs' free plan is for non-commercial use only, so a product's video
+  needs a paid plan there; say so once if the person is on the free one.
   With neither, the video ships with music and captions only.
 - **caveman** (shorter replies). If the caveman skill is installed, turn it on
   for the build and check stages, where most of the output is. Code, commit
