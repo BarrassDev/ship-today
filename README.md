@@ -42,6 +42,19 @@ App builders stop at the app. Ship Today keeps going: sign-in, payments,
 deploy, a launch video and a Product Hunt draft. A script runs every step that
 needs no judgement, and the model does the rest.
 
+## One command
+
+```
+npx ship-today "a habit tracker for dog owners"
+```
+
+That is the whole start. On a first run it asks which AI tool you use and
+signs you in to your services. Then it opens that tool in the folder you are
+in, and your AI runs the sequence from there: it checks the idea, makes the
+product folder, asks you one round of questions, and carries on through
+build, deploy, launch and the verdict. It stops only for sign-ins, pasted
+keys and the launch day. `ship-today resume` picks a product back up.
+
 ## Prompt to validation
 
 The product is not the goal. The answer is. Every run follows one line:
@@ -215,6 +228,8 @@ ship-today help                 everything
 | | `doctor` | Checks Node, git, Vercel sign-in and the optional tools |
 | | `addons` | Shows which optional extras this machine has |
 | | `agents` | Adds Ship Today to other AI coding tools |
+| Start | `"an idea"` | The one command: sets up on a first run, then your AI tool runs everything |
+| | `resume` | Opens your AI tool on the product in this folder and carries on |
 | Product | `new <slug>` | Scaffolds the app, links the Vercel project, first commit (`--stack rust,tauri` for any other stack) |
 | Stack | `skills` | The best-known skills on skills.sh for each technology in the stack |
 | | `services` | The services that connect in one step, by what each is for |

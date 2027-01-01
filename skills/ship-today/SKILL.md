@@ -43,9 +43,36 @@ ship-today <command>                            # if it is on the PATH (npm i -g
 node <skill-dir>/scripts/ship.mjs <command>     # always works
 ```
 
-People can also start from a terminal: `npx ship-today "the idea"` installs
-this skill if needed and opens Claude Code on it. `ship-today help` lists the
-commands.
+**One command starts everything.** `npx ship-today "the idea"` installs this
+skill, settles the tool and services on a first run, and opens the person's
+AI tool in the current folder with the idea and the whole sequence. You are
+that tool. `ship-today resume` does the same for a product that already
+exists. `ship-today help` lists the commands.
+
+## Start here
+
+When you are given an idea (from that command, from `/ship-today <idea>`, or
+in plain words), the run has started. Do not ask whether to begin, do not
+present a plan, do not wait for a go-ahead: the person already gave it by
+running the command.
+
+1. **Idea check** now (stage 0), and tell them the result in two or three
+   lines.
+2. **`ship-today new`** in the current folder, so the product is its own
+   folder here.
+3. **The questions round**, once. This is the first and only time you stop to
+   interview them. Give your own answer with each question.
+4. **Everything else, in order**, without stopping: layer 0, brief, database,
+   payments, build, check, deploy, video, launch, validate. After each stage
+   run `ship-today status` and do what it says next.
+
+You stop for three things only: a sign-in or key that only a person can give,
+the launch day, and the verdict. Put sign-ins and keys in **one list** as
+soon as you know them, then carry on with every stage that does not need
+them. When the session ends before the run does, the last line you write is
+`ship-today resume` in the product folder.
+
+`ship-today status` outside a product prints the whole sequence.
 
 **Say little.** A run is long, so output is the cost. Report one line per
 stage (what was done, what is next), show script output only when it fails,

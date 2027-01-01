@@ -11,6 +11,11 @@
 - Every later stage follows it, so screens, the landing page, the launch
   images and the videos share one style.
 - `ship-today questions` and `ship-today answer`.
+- One command starts everything. `npx ship-today "an idea"` now does the
+  first-run setup itself, then opens your AI tool with the whole sequence, so
+  it runs from the idea check to the verdict without a second command.
+- `ship-today resume` carries on with the product in the current folder.
+- `ship-today status` outside a product prints the whole sequence.
 
 ## 0.4.1
 

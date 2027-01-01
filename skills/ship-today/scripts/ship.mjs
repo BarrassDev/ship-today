@@ -73,6 +73,12 @@ function vercelLink(r) {
   return true;
 }
 
+function findRoot() {
+  for (let d = process.cwd(); ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, "ship.json"))) return d;
+    if (path.dirname(d) === d) return null;
+  }
+}
 function root() {
   if (flags.dir) return path.resolve(String(flags.dir));
   let d = process.cwd();
@@ -309,6 +315,7 @@ const commands = {
       bet: { claim: "", signal: "", target: 0, days: 14, readings: [], verdict: "" },
     };
     base.answers = {};
+    if (given("idea") || process.env.SHIP_TODAY_IDEA) base.idea = given("idea") || process.env.SHIP_TODAY_IDEA;
     const tail = { agent: pickAgent(), url: "", launch: { video: "", videoUrl: "", productHuntId: "" }, stages: {} };
 
     // Any other stack: an empty repo with the recipe still to be researched (layer 0).
@@ -478,6 +485,11 @@ const commands = {
   },
 
   status() {
+    if (!flags.dir && !findRoot()) {
+      out("no product in this folder yet. The whole run, in order:");
+      SEQUENCE.forEach(([n, what], i) => out(`  ${String(i).padStart(2)}  ${n.padEnd(10)} ${what}`));
+      return out('\nstart one: ship-today "your idea"');
+    }
     const r = root();
     const m = load(r);
     out(`${m.name} (${r})`);
@@ -1472,30 +1484,92 @@ commands.setup = async () => {
   }
 
   out(`\n${green("✔")} saved. New products will be set up for ${AGENTS[agent].name} with ${services.map((s) => SERVICES[s].name).join(", ") || "no services"}.`);
+  flags.agent = agent;
+  if (flags._idea) return; // started by `ship-today "an idea"`: it carries on from here
   if (!live) return out('next: ship-today "your idea"');
   const idea = await text("What do you want to ship?", { hint: "one line; enter to stop here" });
   if (!idea) return out('whenever you are ready: ship-today "your idea"');
-  flags.agent = agent;
-  go(idea);
+  await go(idea);
 };
 
-// ship-today "an idea in plain words" [--agent codex]   hand the idea to an AI coding tool
-function go(idea) {
+// The whole run, in order. Printed where there is no product yet, and handed to the AI tool at the start.
+const SEQUENCE = [
+  ["idea check", "search Product Hunt for what exists, name the angle and the riskiest assumption"],
+  ["new", "ship-today new <slug> --name ... (--stack ... for anything but the web preset)"],
+  ["questions", "one round with the person, then DESIGN.md: ship-today questions / answer / design"],
+  ["stack", "layer 0: services, skills, research, recipe"],
+  ["brief", "ship.json from the answers, and the bet"],
+  ["database", "tables with row level security (when the product has a database)"],
+  ["payments", "products, prices, keys (when it charges)"],
+  ["build", "the core loop, the pitch, the way to give the signal, the count"],
+  ["check", "ship-today check"],
+  ["deploy", "ship-today deploy --confirm"],
+  ["video", "brag, then two or three short videos"],
+  ["launch", "ship-today launch-kit, the Product Hunt draft"],
+  ["validate", "ship-today signal, then the person's verdict"],
+];
+// No backticks or dollar signs in these: they pass through a shell inside double quotes.
+const kickoff = (idea) =>
+  "The idea: " + idea + ". Run the whole Ship Today sequence on it now, start to finish, in this folder: " + SEQUENCE.map(([n]) => n).join(", ") + ". " +
+  "Begin with the idea check straight away, without asking whether to start. Make the product its own folder here with ship-today new, " +
+  "then ask the person the questions round once. After that keep going stage by stage: run ship-today status after each one and do what it says next. " +
+  "Stop only for what a person must do (sign-ins, pasted keys, picking the launch day), and put those in one list while you carry on with the rest.";
+
+// First run, started by an idea: settle the tool and services without a second command.
+async function firstRun() {
+  if (userCfg().agent || (flags.agent && flags.agent !== true)) return;
+  if (process.stdin.isTTY && !flags.yes) {
+    flags._idea = true;
+    await commands.setup();
+    return;
+  }
+  // No terminal to ask in: take the first tool that is installed.
+  const found = Object.entries(AGENTS).find(([, a]) => a.run && has(a.run("", "").split(" ")[0]));
+  const agent = found?.[0] ?? "claude";
+  saveUserCfg({ ...userCfg(), agent, services: userCfg().services ?? DEFAULT_SERVICES });
+  if (agent === "claude") libraryConnect();
+  out(`first run: using ${AGENTS[agent].name} with ${DEFAULT_SERVICES.join(", ")}. Change it any time with \`ship-today setup\`.`);
+}
+
+// Open the person's AI tool on a prompt, in this folder.
+function launch(claudePrompt, otherPrompt) {
   commands.install();
   const key = pickAgent();
   const a = AGENTS[key];
-  if (!a) fail(`unknown tool "${key}". Run \`ship-today agents\` for the list.`);
-  if (!a.run) fail(`${a.name} has no terminal command to start from. Run \`ship-today agents ${key}\` in a folder, open it in ${a.name}, and ask it to ship your idea.`);
-  idea = idea.replace(/"/g, "'");
-  const cmd = a.run(idea, `Read ${SKILL_MD} in full and follow it. The idea: ${idea}`);
-  if (!has(cmd.split(" ")[0])) fail(`${a.name} is not installed (no \`${cmd.split(" ")[0]}\` on the PATH).`);
-  const r = spawnSync(cmd, { shell: true, stdio: "inherit" });
+  if (!a.run) {
+    writeWrapper(process.cwd(), key);
+    fail(`${a.name} has no terminal command to start from. Its instructions are now in this folder (${a.file}): open the folder in ${a.name} and paste this:\n\n${otherPrompt}`);
+  }
+  const q = (x) => x.replace(/"/g, "'").replace(/[`$\\]/g, "");
+  const cmd = key === "claude" ? `claude "${q(claudePrompt)}"` : a.run("", q(otherPrompt));
+  if (!has(cmd.split(" ")[0])) fail(`${a.name} is not installed (no \`${cmd.split(" ")[0]}\` on the PATH). Pick another with \`ship-today setup\`.`);
+  const r = spawnSync(cmd, { shell: true, stdio: "inherit", env: { ...process.env, SHIP_TODAY_IDEA: process.env.SHIP_TODAY_IDEA ?? "" } });
   process.exit(r.status ?? 1);
 }
 
+// ship-today "an idea in plain words" [--agent codex]   the one command: set up if needed, then run everything in the AI tool
+async function go(idea) {
+  idea = idea.trim();
+  await firstRun();
+  out(`\n${accent("▲")} ${bold("Ship Today")} ${dim(idea)}`);
+  out(dim(`  ${SEQUENCE.map(([n]) => n).join(" → ")}`));
+  out(dim(`  opening ${AGENTS[pickAgent()].name} here. It asks you one round of questions, then runs the rest.\n`));
+  process.env.SHIP_TODAY_IDEA = idea;
+  launch(`/ship-today ${kickoff(idea)}`, `Read ${SKILL_MD} in full and follow it. ${kickoff(idea)}`);
+}
+
+// ship-today resume   open the AI tool on the product in this folder and carry on from its next stage
+commands.resume = () => {
+  const r = root();
+  process.chdir(r);
+  const next = "Carry on with this product: run ship-today status and do the next stage, then keep going stage by stage until a person is needed.";
+  launch(`/ship-today ${next}`, `Read ${SKILL_MD} in full and follow it. ${next}`);
+};
+
 const HELP = `ship-today: one idea in, one real answer out. Build the MVP, launch it, find out if anyone wants it.
 
-  ship-today "a habit tracker for dog owners"    start a product (opens Claude Code)
+  ship-today "a habit tracker for dog owners"    the one command: sets up on first run, then your AI tool runs everything
+  ship-today resume                              carry on with the product in this folder
   ship-today status                              where this product is and what comes next
 
   Any stack: say it in the idea ("a Tauri desktop app that...", "an Expo app for...").
@@ -1521,7 +1595,7 @@ if (command === "help" || flags.help || (!command && !process.stdin.isTTY && !fl
 } else if (commands[command]) {
   await commands[command]();
 } else if (args.length || /\s/.test(command)) {
-  go([command, ...args].join(" "));
+  await go([command, ...args].join(" "));
 } else {
   fail(`unknown command "${command}". An idea needs more than one word: ship-today "your idea"`);
 }
