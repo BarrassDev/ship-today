@@ -50,6 +50,9 @@ The product is not the goal. The answer is. Every run follows one line:
 idea -> bet -> smallest product that can test it -> video, Product Hunt, short videos -> count -> verdict
 ```
 
+- **The questions** come first: one round about the product and its look,
+  each with a suggested answer. They produce a `DESIGN.md` (colours, type,
+  voice) that every screen, page, image and video then follows.
 - **The bet** is written before any code: who will do what, the one number
   that proves it, how many, by when. "Pub quiz hosts will pay $9 a month: 10
   paid in 14 days."
@@ -157,6 +160,7 @@ Then say `/ship-today your idea` in any Claude Code session.
 | --- | --- | --- | --- |
 | 1 | Idea check | Looks at what already exists and picks the angle | Product Hunt MCP |
 | 2 | Scaffold | Next.js app with sign-in, pricing, checkout and a billing portal, or an empty repo for any other stack | `ship-today new` |
+| | Questions | One round with you about the product and its look, then a `DESIGN.md` every later stage follows | `ship-today questions`, `ship-today design` |
 | 3 | Layer 0 | Researches the stack the idea calls for and installs the skills written for it | `ship-today skills`, `ship-today scaffold` |
 | 4 | Database | Tables with row level security, checked by Supabase's advisors | Supabase MCP |
 | 5 | Payments | Products, prices and the webhook that grants the plan | Stripe MCP |
@@ -228,6 +232,9 @@ ship-today help                 everything
 | Launch | `voice "text"` | ElevenLabs narration for the video |
 | | `frames` | Gallery stills from the launch video |
 | | `launch-kit` | The Product Hunt fields, from `ship.json` |
+| Ask | `questions` | The one round of questions, and which are still open |
+| | `answer <key> "<value>"` | Records an answer |
+| | `design` | Starts `DESIGN.md`, then checks it and exports its tokens |
 | Validate | `signal visitors=412 paid=3` | Records totals so far and shows where the bet stands |
 | | `verdict go\|change\|stop "why"` | Records the decision; `change` opens a new bet |
 
@@ -272,6 +279,7 @@ skills/ship-today/
   SKILL.md                    the stages
   scripts/ship.mjs            the CLI: one file, no dependencies
   templates/                  files laid over a fresh create-next-app
+  references/questions.md     the questions phase and DESIGN.md
   references/validate.md      the bet, the tests, the count and the verdict
   references/layer0.md        how a stack is researched and its skills collected
   references/stack.md         Supabase, Stripe and Next.js rules and traps

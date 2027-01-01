@@ -159,6 +159,33 @@ function stackProblems(m, r) {
   if (!k.ship?.how) p.push("stack.ship.how (one line: how it reaches people) and stack.ship.run (the command, when there is one)");
   return p;
 }
+// The questions phase: one round with the person before anything is built. Every key ends up with a
+// value: what the prompt already said, what the person answered, or the default they agreed to.
+const QUESTIONS = [
+  ["product", "who", "Who is it for? A job or a situation, not \"everyone\".", "audience, bet.claim"],
+  ["product", "today", "What do they do today instead?", "the pitch, the landing page"],
+  ["product", "loop", "What is the one thing it must do on day one?", "coreLoop, features"],
+  ["product", "proof", "What would convince you people want it? (for example: 10 paying within 14 days)", "bet.signal, bet.target, bet.days"],
+  ["product", "price", "Will it charge, and roughly what?", "plans"],
+  ["product", "never", "Anything the first version must not include or do?", "later, scope"],
+  ["look", "feel", "Three words for how it should feel.", "DESIGN.md overview"],
+  ["look", "like", "A product or site whose look you like (a link is best), or none.", "DESIGN.md direction"],
+  ["look", "colour", "A brand colour, or should I pick one?", "DESIGN.md colors"],
+  ["look", "mode", "Light, dark, or both?", "DESIGN.md colors"],
+  ["look", "voice", "How should it talk? (plain, playful, formal...)", "copy, video, launch"],
+  ["go-aheads", "spend", "May I create resources that can cost money (a database project, a paid build)?", "database, deploy"],
+  ["go-aheads", "public", "May I put it live on the public internet when it passes its checks?", "deploy"],
+  ["go-aheads", "live", "Real payments from the start, or test mode until you say?", "payments"],
+];
+function questionProblems(m, r) {
+  const p = [];
+  const open = QUESTIONS.filter(([, k]) => !String(m.answers?.[k] ?? "").trim()).map(([, k]) => k);
+  if (open.length) p.push(`\`ship-today questions\`, ask the person once, then \`ship-today answer <key> "<value>"\` for: ${open.join(", ")}`);
+  if (!fs.existsSync(path.join(r, "DESIGN.md"))) p.push("`ship-today design` to start DESIGN.md, fill it from the answers (references/questions.md)");
+  else if (m.stages?.design !== fileHash(path.join(r, "DESIGN.md"))) p.push("`ship-today design` to check DESIGN.md (it changed, or has not passed yet)");
+  return p;
+}
+const fileHash = (p) => createHash("sha1").update(fs.readFileSync(p)).digest("hex");
 function stages(r) {
   const m = load(r);
   const env = readEnv(r);
@@ -170,6 +197,7 @@ function stages(r) {
   const next = isNext(m);
   const stack = stackProblems(m, r);
   return [
+    ...(m.answers ? [{ id: "questions", done: questionProblems(m, r).length === 0, next: questionProblems(m, r).join("; then ") }] : []),
     { id: "stack", skip: !m.stack, done: stack.length === 0, next: `layer 0 (references/layer0.md): ${stack.join("; ")}` },
     { id: "brief", done: brief.length === 0, next: `fill ship.json: ${brief.join("; ")}` },
     {
@@ -280,6 +308,7 @@ const commands = {
       // What this launch is testing. Written before the build, never moved after the numbers come in.
       bet: { claim: "", signal: "", target: 0, days: 14, readings: [], verdict: "" },
     };
+    base.answers = {};
     const tail = { agent: pickAgent(), url: "", launch: { video: "", videoUrl: "", productHuntId: "" }, stages: {} };
 
     // Any other stack: an empty repo with the recipe still to be researched (layer 0).
@@ -539,6 +568,138 @@ const commands = {
     }
     save(r, m);
     out(v === "change" ? `filed as bet ${m.bets.length}. Next: a new bet.claim that changes one thing (who, the promise, or the price), then \`ship-today status\`` : `verdict: ${v}. ${why.join(" ")}`);
+  },
+
+  // ship-today questions   the one round of questions, and which are still open
+  questions() {
+    const r = root();
+    const m = load(r);
+    let group = "";
+    for (const [g, k, q, feeds] of QUESTIONS) {
+      if (g !== group) out(`\n${(group = g)}`);
+      const a = String(m.answers?.[k] ?? "").trim();
+      out(`  ${a ? "have" : "ASK "} ${k.padEnd(7)} ${q}`);
+      out(`               ${a ? `= ${a}` : dim(`feeds ${feeds}`)}`);
+    }
+    out('\nrecord each: ship-today answer <key> "<value>"   (what the prompt already says counts: record it without asking)');
+  },
+
+  // ship-today answer <key> <value...>   record one answer
+  answer() {
+    const r = root();
+    const [k, ...v] = args;
+    if (!QUESTIONS.some(([, key]) => key === k) || !v.length) fail(`usage: ship-today answer <${QUESTIONS.map(([, key]) => key).join("|")}> "<value>"`);
+    const m = load(r);
+    (m.answers ??= {})[k] = v.join(" ");
+    save(r, m);
+    const left = QUESTIONS.filter(([, key]) => !String(m.answers[key] ?? "").trim()).length;
+    out(`${k} = ${m.answers[k]}${left ? `  (${left} still open)` : "  (all answered)"}`);
+  },
+
+  // ship-today design [--export css-vars|css-tailwind|json-tailwind|dtcg]   start DESIGN.md, or check it and export its tokens
+  design() {
+    const r = root();
+    const m = load(r);
+    const file = path.join(r, "DESIGN.md");
+    if (!fs.existsSync(file)) {
+      const a = m.answers ?? {};
+      fs.writeFileSync(file, `---
+version: alpha
+name: ${m.name}
+description: TODO one line, from "${a.feel || "the feel the person asked for"}"
+colors:
+  primary: "TODO"      # main text and the darkest surface
+  neutral: "TODO"      # the page background
+  accent: "TODO"       # the one colour for actions (${a.colour || "ask, or pick"})
+  muted: "TODO"        # secondary text
+  line: "TODO"         # borders and dividers
+typography:
+  h1:
+    fontFamily: TODO
+    fontSize: 3rem
+    fontWeight: 700
+    lineHeight: 1.1
+  h2:
+    fontFamily: TODO
+    fontSize: 2rem
+    fontWeight: 700
+  body-md:
+    fontFamily: TODO
+    fontSize: 1rem
+    lineHeight: 1.5
+  label:
+    fontFamily: TODO
+    fontSize: 0.875rem
+rounded:
+  sm: 4px
+  md: 8px
+  lg: 16px
+spacing:
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 48px
+components:
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.neutral}"
+    rounded: "{rounded.md}"
+    padding: 12px
+  card:
+    backgroundColor: "{colors.neutral}"
+    textColor: "{colors.primary}"
+    rounded: "{rounded.lg}"
+    padding: 24px
+---
+
+## Overview
+
+TODO Two or three sentences: who it is for, how it should feel (${a.feel || "three words"}), what it borrows from (${a.like || "nothing named"}), how it talks (${a.voice || "voice"}).
+
+## Colors
+
+TODO One line per colour: what it is for, and where it must not be used. Mode: ${a.mode || "light, dark or both"}.
+
+## Typography
+
+TODO Which face for headlines, which for text, and the one rule that keeps it consistent.
+
+## Layout
+
+TODO Page width, the grid, how much air.
+
+## Components
+
+TODO The button, the card, the input: one line each.
+
+## Do's and Don'ts
+
+TODO Three of each, specific to this product.
+`);
+      return out("DESIGN.md started. Replace every TODO from the answers (references/questions.md), then `ship-today design` again to check it.");
+    }
+    if (/\bTODO\b/.test(fs.readFileSync(file, "utf8"))) fail(`DESIGN.md still has ${fs.readFileSync(file, "utf8").match(/\bTODO\b/g).length} TODO. Fill them, then run this again.`);
+    const res = sh('npx --yes @google/design.md lint DESIGN.md --format json', { cwd: r, stdio: ["ignore", "pipe", "pipe"], timeout: 180000 });
+    let report;
+    try {
+      report = JSON.parse(res.stdout.slice(res.stdout.indexOf("{")));
+    } catch {
+      fail(`could not run the DESIGN.md linter (npx @google/design.md)\n${(res.stdout + res.stderr).trim().split(/\r?\n/).slice(-6).join("\n")}`);
+    }
+    const bad = report.findings.filter((x) => x.severity === "error" || x.rule === "contrast-ratio");
+    for (const x of report.findings.filter((y) => y.severity !== "info")) out(`${bad.includes(x) ? "FAIL" : "note"} ${x.path ?? ""}  ${x.message}`);
+    if (bad.length) fail("DESIGN.md does not pass: fix the FAIL lines (contrast counts: text must be readable), then run this again.");
+    const fmt = flags.export && flags.export !== true ? String(flags.export) : isNext(m) ? "css-tailwind" : "css-vars";
+    const exp = sh(`npx --yes @google/design.md export DESIGN.md --format ${fmt}`, { cwd: r, stdio: ["ignore", "pipe", "pipe"], timeout: 180000 });
+    if (exp.ok && exp.stdout.trim()) {
+      fs.mkdirSync(path.join(r, "design"), { recursive: true });
+      const name = fmt.startsWith("css") ? "tokens.css" : "tokens.json";
+      fs.writeFileSync(path.join(r, "design", name), exp.stdout);
+      out(`tokens: design/${name} (${fmt})`);
+    }
+    (m.stages ??= {}).design = fileHash(file);
+    save(r, m);
+    out("DESIGN.md passes. Every screen, page, image and video follows it from here.");
   },
 
   done() {
@@ -925,6 +1086,7 @@ follow the Ship Today skill: read ${SKILL_MD} in full and do what it says.
 - Its \`references/\` folder sits beside that file. Read the one a stage points to.
 - \`ship-today <command>\` is on the PATH, or run \`npx ship-today <command>\`. \`ship-today status\` says what comes next.
 - It expects the Supabase, Stripe and Product Hunt MCP servers to be connected in this tool.
+- If this folder has a DESIGN.md, it is the product's look. Read it before any screen, page, image or video, and use its tokens, not new colours or fonts.
 - Where it names the brag skill and you do not have it, make the launch video another way or skip that stage.
 `;
 const MARK = "<!-- ship-today -->";
@@ -1349,6 +1511,7 @@ const HELP = `ship-today: one idea in, one real answer out. Build the MVP, launc
   ship      check, deploy, stripe-webhook
   launch    voice, frames, launch-kit
   validate  signal, verdict
+  ask       questions, answer, design
 `;
 
 if (command === "help" || flags.help || (!command && !process.stdin.isTTY && !flags.yes)) {

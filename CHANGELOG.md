@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- The questions phase, a new first stage: one round with you about the
+  product, its look and the go-aheads, each question with a suggested answer.
+  What your prompt already says is not asked again.
+- `DESIGN.md` for every product, in Google's open format: colours, type,
+  radius, spacing and voice. `ship-today design` starts it, checks it
+  (unreadable text fails) and writes `design/tokens.css` for the app.
+- Every later stage follows it, so screens, the landing page, the launch
+  images and the videos share one style.
+- `ship-today questions` and `ship-today answer`.
+
 ## 0.4.1
 
 Fixes to the built-in Next.js starter. Products already made keep their own

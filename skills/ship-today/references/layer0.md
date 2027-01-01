@@ -57,9 +57,9 @@ have to know which service does which. You do, so recommend.
    `ship-today setup` choices are in `~/.ship-today/config.json`.
 3. Show the recommendation as a short table: need, pick, one line of why.
    Add a line for what you left out on purpose ("no analytics yet: add
-   PostHog after launch"). Ask **one** question that covers it and the
-   things that cost money or go public (a paid project, a public deploy, live
-   payments). Where the tool has a choice prompt, use it with your picks
+   PostHog after launch"). The go-aheads for spending and going public were
+   given in the questions phase, so this needs a yes only for a pick that
+   costs money. Where the tool has a choice prompt, use it with your picks
    ticked. No answer needed for anything free and private.
 4. Connect what they said yes to:
 

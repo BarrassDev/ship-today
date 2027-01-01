@@ -69,9 +69,9 @@ Rules that hold the whole way:
 - **Secrets never pass through chat.** Two keys are pasted by the person into
   `.env.local` (`ship-today env` says which and where). Never ask for them in a
   message, echo them, or commit them.
-- **Ask once, at the start, then do everything.** The point is that the person
-  does not have to. In one question at layer 0, alongside the systems you
-  recommend, get a yes or no for each of: creating a Supabase project (it can cost money), deploying
+- **Ask once, in the questions phase, then do everything.** The point is that
+  the person does not have to. That one round covers the product, its look
+  and the go-aheads. It gets a yes or no for each of: creating a Supabase project (it can cost money), deploying
   publicly, and using Stripe live mode. A yes holds for the whole run: do not
   ask again at the stage. The one thing always asked at the time is
   scheduling the Product Hunt launch, because it sets a public date.
@@ -149,6 +149,35 @@ carry on with the brief, it only blocks the deploy.
 
 The Vercel part applies only when `vercel` is in the product's services.
 
+### Questions (one round with the person, then DESIGN.md)
+
+Read `references/questions.md`. Straight after `ship-today new`, before any
+research or code:
+
+```
+ship-today questions                  # the questions, and which are still open
+ship-today answer <key> "<value>"     # record one
+ship-today design                     # starts DESIGN.md; run again to check it
+```
+
+1. Record what the prompt and the idea check already answer. Ask the person
+   only the rest, in **one round**: the product (who, what they do today, the
+   one thing it must do, what would prove people want it, price, what to
+   leave out), the look (feel, a product they like the look of, colour, light
+   or dark, voice) and the go-aheads (spend, going public, live payments).
+   Offer your own answer with every question so "yes to all" is a full reply.
+2. Write `DESIGN.md` from the look answers: tokens for colour, type, radius
+   and spacing, and a few lines of prose on how to apply them.
+   `ship-today design` checks it (text that cannot be read fails) and writes
+   `design/tokens.css` for the app to import.
+3. Show the person the palette and the overview in a few lines. They can
+   change anything now. After that it is settled.
+
+**`DESIGN.md` is the product's look from here on.** Read it before any
+screen, page, image or video, and use its tokens: no new colours, fonts or
+radii anywhere else. The answers are also the source for the brief and the
+bet, so those stages fill in from them instead of asking again.
+
 ### Layer 0. Stack: research it, collect its skills
 
 Read `references/layer0.md` and do what it says. This comes before the brief
@@ -183,7 +212,7 @@ code for that stack, and reread them before the build and deploy stages.
 
 ### 1. Brief
 
-Fill `ship.json`: `description`, `audience`, `coreLoop` (the one thing a user
+From the answers in the questions phase (do not ask again), fill `ship.json`: `description`, `audience`, `coreLoop` (the one thing a user
 does, in a sentence), `features` (three at most), `plans` (price in minor
 units; `interval` is `month`, `year` or `once`; a `price: 0` plan is fine and a
 free-only product skips payments). `ship-today status` validates it.
@@ -233,6 +262,9 @@ Checkout, the billing portal and the webhook are already written. The
 webhook endpoint itself is created after the deploy.
 
 ### 4. Build
+
+Read `DESIGN.md` first and import `design/tokens.css`: every screen and the
+pitch page use its tokens and its voice.
 
 On every stack the first version is four things and no more: the core loop,
 the pitch page, **the way to give the signal** (the checkout, the sign-up,
@@ -306,7 +338,8 @@ the plan on `/app` should change. That purchase is the real acceptance test.
 ### 7. Video (brag, then short videos)
 
 The videos are how the bet gets asked of strangers, so they pitch the claim,
-not the feature list. Search the library first (`content-start` is free).
+not the feature list. They use `DESIGN.md`'s palette, fonts and voice, so the
+video looks like the product. Search the library first (`content-start` is free).
 
 Run the **brag** skill from the product's repo; it reads the code and makes
 the launch video. Brief it with `bet.claim`: open on the result, show the
