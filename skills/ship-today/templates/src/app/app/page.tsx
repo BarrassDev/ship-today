@@ -29,6 +29,11 @@ async function Account() {
       <p className="mt-6 opacity-80">
         Signed in as {account.user.email}. Plan: <strong>{account.plan}</strong>.
       </p>
+      {account.subscriptionStatus === "past_due" ? (
+        <p className="mt-3 text-sm text-red-600">
+          Your last payment did not go through. Update your card under Manage billing to keep your plan.
+        </p>
+      ) : null}
       <div className="mt-4 flex gap-3">
         {account.stripeCustomerId ? (
           <form action="/api/portal" method="post">

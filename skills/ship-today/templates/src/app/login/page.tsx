@@ -19,8 +19,14 @@ export default function Login() {
       if (error) throw error;
       setState("sent");
     } catch (error) {
+      // The service's own error text is not shown: it is written for developers.
+      const limited = (error as { status?: number } | null)?.status === 429;
       setState("error");
-      setMessage(error instanceof Error ? error.message : "Something went wrong");
+      setMessage(
+        limited
+          ? "Too many tries. Wait a minute, then try again."
+          : "The link could not be sent. Check the address and try again.",
+      );
     }
   }
 

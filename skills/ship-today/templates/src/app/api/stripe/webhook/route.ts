@@ -43,7 +43,9 @@ export async function POST(request: Request) {
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
       const sub = event.data.object;
-      const live = sub.status === "active" || sub.status === "trialing";
+      // past_due means a renewal failed and Stripe is still retrying the card:
+      // the plan stays until Stripe gives up and the status becomes canceled or unpaid.
+      const live = sub.status === "active" || sub.status === "trialing" || sub.status === "past_due";
       const item = sub.items.data[0];
       const plan = live ? plans.find((p) => p.stripePriceId === item?.price.id)?.key : undefined;
       // The period end moved from the subscription to its items in newer API versions.

@@ -108,5 +108,14 @@ callback is `https://<ref>.supabase.co/auth/v1/callback`.
     the value in.
 - Redirects after sign-in and checkout use the request's own origin, so there
   is no site URL to configure in the app.
+- Every route handler that trusts the sign-in cookie and changes something
+  starts with `if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });`
+  from `src/lib/csrf.ts`. Checkout, the billing page and sign-out already do.
+  Add it to each new one. Not the Stripe webhook: its signature is the check.
+- `getAccount()` also returns `subscriptionStatus` and `currentPeriodEnd`. A
+  failed renewal keeps the plan with the status `past_due` while Stripe
+  retries the card; the plan goes back to free when Stripe gives up.
+- Never show a service's own error text to the person. Say what happened in
+  plain words, as the login page does.
 - `ship.json` is imported by `src/lib/config.ts`. Plans, prices and copy on the
   pricing page come from it. Change the JSON, not the page.

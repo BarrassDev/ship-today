@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { plans } from "@/lib/config";
+import { sameOrigin } from "@/lib/csrf";
 import { stripe } from "@/lib/stripe";
 import { getAccount } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });
   const origin = new URL(request.url).origin;
   const account = await getAccount();
   if (!account) return NextResponse.redirect(`${origin}/login`, 303);
@@ -22,7 +24,13 @@ export async function POST(request: Request) {
       ? { customer: account.stripeCustomerId }
       : { customer_email: account.user.email }),
     metadata,
-    ...(subscription ? { subscription_data: { metadata } } : {}),
+    // A one-time payment makes no Stripe customer unless asked, and without one
+    // there is no billing page, and no way to find the buyer for a refund.
+    ...(subscription
+      ? { subscription_data: { metadata } }
+      : account.stripeCustomerId
+        ? {}
+        : { customer_creation: "always" as const }),
     success_url: `${origin}/app?checkout=success`,
     cancel_url: `${origin}/pricing?checkout=cancelled`,
   });

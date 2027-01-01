@@ -42,6 +42,9 @@ export async function getAccount() {
     user,
     plan: (profile?.plan as string | undefined) ?? "free",
     stripeCustomerId: (profile?.stripe_customer_id as string | null | undefined) ?? null,
+    /** Stripe's subscription status ("active", "past_due"...), or "paid" after a one-time purchase. */
+    subscriptionStatus: (profile?.subscription_status as string | null | undefined) ?? null,
+    currentPeriodEnd: (profile?.current_period_end as string | null | undefined) ?? null,
   };
 }
 

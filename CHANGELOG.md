@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1
+
+Fixes to the built-in Next.js starter. Products already made keep their own
+copy of these files; new ones get the fixes.
+
+- A one-time plan now makes a Stripe customer for the buyer, so they get the
+  billing page and can be found for a refund.
+- Checkout, the billing page and sign-out refuse requests that do not come
+  from the product's own pages.
+- A failed renewal no longer drops the customer to free at once. The plan
+  stays while Stripe retries the card, and the signed-in page asks them to
+  update it.
+- The login page says what went wrong in plain words instead of showing the
+  sign-in service's error text.
+- `getAccount()` returns the subscription status and the period end.
+
 ## 0.4.0
 
 - Prompt to validation. Every product now starts with a bet: who will do
