@@ -14,5 +14,8 @@ next. Scaffold products in their own folder, never inside this repository.
 - The CLI is one zero-dependency file: `skills/ship-today/scripts/ship.mjs`.
 - `templates/` is laid over a fresh `create-next-app`. A change there must
   still pass `ship-today check` on a new scaffold.
+- Next.js is the built-in preset. Every other stack runs from the recipe in
+  the product's `ship.json` (`stack`), filled in at layer 0
+  (`references/layer0.md`). Do not add a template per framework.
 - Put mechanical steps in the script, judgement in `SKILL.md`.
 - See `CONTRIBUTING.md` for the checks to run.

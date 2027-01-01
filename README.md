@@ -41,6 +41,29 @@ App builders stop at the app. Ship Today keeps going: sign-in, payments,
 deploy, a launch video and a Product Hunt draft. A script runs every step that
 needs no judgement, and the model does the rest.
 
+## Any stack
+
+Say what you want it built with and that is what you get:
+
+```
+npx ship-today "a Tauri desktop app that renames photos by date"
+npx ship-today "an Expo app for tracking plant watering"
+npx ship-today "a Go CLI that finds dead links in markdown"
+```
+
+Before it writes any product code it does **layer 0**: it reads the stack's
+current docs, and finds and installs the skills written for that stack from
+[skills.sh](https://skills.sh), each one security-audited on the way in. What
+it learns goes into `STACK.md` and a recipe in `ship.json` that the check and
+ship steps run from. Name no stack and a web product gets Next.js, Supabase
+and Stripe, ready-wired.
+
+It also tells you which services the product needs (data, sign-in, payments,
+hosting, email, analytics, error reports), one pick each with the reason, and
+connects the ones you say yes to: `ship-today connect` opens each sign-in in
+your browser, no keys to copy. Nineteen are built in and any other hosted MCP
+server can be added with `--mcp`.
+
 [Its own website](https://ship-today-site.vercel.app), launch video and
 Product Hunt draft were made by Ship Today running on itself.
 
@@ -113,13 +136,14 @@ Then say `/ship-today your idea` in any Claude Code session.
 | # | Stage | What happens | Done with |
 | --- | --- | --- | --- |
 | 1 | Idea check | Looks at what already exists and picks the angle | Product Hunt MCP |
-| 2 | Scaffold | Next.js app with sign-in, pricing, checkout and a billing portal | `ship-today new` |
-| 3 | Database | Tables with row level security, checked by Supabase's advisors | Supabase MCP |
-| 4 | Payments | Products, prices and the webhook that grants the plan | Stripe MCP |
-| 5 | Build | The one thing your product does, working end to end | the model |
-| 6 | Check | Typecheck, lint, production build, a request to every page | `ship-today check` |
-| 7 | Deploy | Live on your own Vercel account, keys pushed for you | `ship-today deploy` |
-| 8 | Launch | Launch video, gallery stills, Product Hunt draft | brag, `ship-today launch-kit` |
+| 2 | Scaffold | Next.js app with sign-in, pricing, checkout and a billing portal, or an empty repo for any other stack | `ship-today new` |
+| 3 | Layer 0 | Researches the stack the idea calls for and installs the skills written for it | `ship-today skills`, `ship-today scaffold` |
+| 4 | Database | Tables with row level security, checked by Supabase's advisors | Supabase MCP |
+| 5 | Payments | Products, prices and the webhook that grants the plan | Stripe MCP |
+| 6 | Build | The one thing your product does, working end to end | the model |
+| 7 | Check | The stack's own checks: for Next.js, typecheck, lint, production build, a request to every page | `ship-today check` |
+| 8 | Deploy | Live on your own Vercel account, keys pushed for you; other stacks ship their own way (a release, a store build, a registry) | `ship-today deploy` |
+| 9 | Launch | Launch video, gallery stills, Product Hunt draft | brag, `ship-today launch-kit` |
 
 A product's state lives in `ship.json` in its own repo. `ship-today status`
 reads it and always says what comes next, so a run can stop and pick up again
@@ -166,14 +190,19 @@ ship-today help                 everything
 | | `doctor` | Checks Node, git, Vercel sign-in and the optional tools |
 | | `addons` | Shows which optional extras this machine has |
 | | `agents` | Adds Ship Today to other AI coding tools |
-| Product | `new <slug>` | Scaffolds the app, links the Vercel project, first commit |
-| | `status` | The eight stages and the next step |
+| Product | `new <slug>` | Scaffolds the app, links the Vercel project, first commit (`--stack rust,tauri` for any other stack) |
+| Stack | `skills` | The best-known skills on skills.sh for each technology in the stack |
+| | `services` | The services that connect in one step, by what each is for |
+| | `connect <name ...>` | Adds services to the product and signs in to each in the browser |
+| | `skills add <source@skill>` | Installs a skill into the product, audited |
+| | `scaffold "<command>"` | Runs a stack's own generator into the repo |
+| | `status` | The stages and the next step |
 | | `set <path> <value>` | Edits `ship.json` (`plans.pro.stripePriceId price_...`) |
 | | `supabase <ref> <url> <key>` | Pins the product to its Supabase project |
 | | `vercel` | Links an existing folder to its Vercel project |
 | | `env` | Which keys are set and where each comes from, never the values |
-| Ship | `check` | Typecheck, lint, build, smoke test |
-| | `deploy --confirm` | Pushes keys to Vercel and deploys to production |
+| Ship | `check` | The stack's checks (Next.js: typecheck, lint, build, smoke test) |
+| | `deploy --confirm` | Pushes keys to Vercel and deploys to production, or runs the stack's ship command |
 | | `stripe-webhook` | Creates the webhook endpoint and stores its secret |
 | Launch | `voice "text"` | ElevenLabs narration for the video |
 | | `frames` | Gallery stills from the launch video |
@@ -220,6 +249,7 @@ skills/ship-today/
   SKILL.md                    the stages
   scripts/ship.mjs            the CLI: one file, no dependencies
   templates/                  files laid over a fresh create-next-app
+  references/layer0.md        how a stack is researched and its skills collected
   references/stack.md         Supabase, Stripe and Next.js rules and traps
   references/launch.md        the video and Product Hunt
 ```

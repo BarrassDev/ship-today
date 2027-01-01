@@ -88,9 +88,13 @@ const load = (r) => readJson(mvpPath(r));
 const save = (r, m) => writeJson(mvpPath(r), m);
 
 // ---------- .env.local ----------
-const ENV_KEYS = [
-  { key: "NEXT_PUBLIC_SUPABASE_URL", from: "Supabase MCP get_project_url, then `ship-today supabase <ref> <url> <key>`" },
-  { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", from: "Supabase MCP get_publishable_keys, then `ship-today supabase <ref> <url> <key>`" },
+// The Next.js preset is the built-in stack; anything else carries its own recipe in ship.json `stack`.
+const isNext = (m) => !m.stack || m.stack.preset === "next";
+// Prefix the framework wants on env values the client may read (EXPO_PUBLIC_, VITE_, ...).
+const pub = (m) => m.stack?.envPrefix ?? "NEXT_PUBLIC_";
+const envKeys = (m) => [
+  { key: `${pub(m)}SUPABASE_URL`, from: "Supabase MCP get_project_url, then `ship-today supabase <ref> <url> <key>`" },
+  { key: `${pub(m)}SUPABASE_PUBLISHABLE_KEY`, from: "Supabase MCP get_publishable_keys, then `ship-today supabase <ref> <url> <key>`" },
   { key: "SUPABASE_SECRET_KEY", human: true, paid: true, from: (m) => `a person pastes it into .env.local from https://supabase.com/dashboard/project/${m.supabase?.projectRef || "<ref>"}/settings/api-keys (secret key)` },
   { key: "STRIPE_SECRET_KEY", human: true, paid: true, from: "a person pastes it into .env.local from https://dashboard.stripe.com/test/apikeys (sk_test_... first)" },
   { key: "STRIPE_WEBHOOK_SECRET", paid: true, from: "`ship-today stripe-webhook <deployed url>` makes the endpoint and writes it" },
@@ -133,6 +137,23 @@ function briefProblems(m) {
   }
   return p;
 }
+// Layer 0: what the product is built with, settled before anything is built.
+function stackProblems(m, r) {
+  const k = m.stack;
+  if (!k) return []; // a product from before stacks: the Next.js preset, nothing to settle
+  const p = [];
+  if (!(k.tech ?? []).length) p.push("stack.tech (the technologies the prompt calls for, e.g. [\"rust\",\"tauri\"])");
+  if (!k.systems) p.push("systems: recommend the services this product needs (`ship-today services`), get one yes, then `ship-today connect <name ...>` (or `ship-today connect none`)");
+  if (!Array.isArray(k.skills)) p.push("skills: `ship-today skills`, then `ship-today skills add <source@skill ...>` (or `ship-today set stack.skills []` when none is worth having)");
+  if (!isNext(m)) {
+    if (!fs.existsSync(path.join(r, "STACK.md"))) p.push("STACK.md (what the research found: versions, commands, traps; see references/layer0.md)");
+    if (!k.scaffold) p.push("`ship-today scaffold \"<command>\"` (the stack's own generator, non-interactive)");
+  }
+  if (!(k.checks ?? []).length) p.push("stack.checks ([{ name, run }] in order: format, lint, types, tests, build)");
+  for (const c of k.checks ?? []) if (!c.name || !c.run) p.push("every stack.checks entry needs name and run");
+  if (!k.ship?.how) p.push("stack.ship.how (one line: how it reaches people) and stack.ship.run (the command, when there is one)");
+  return p;
+}
 function stages(r) {
   const m = load(r);
   const env = readEnv(r);
@@ -141,12 +162,15 @@ function stages(r) {
   const missingPrices = paid.filter((p) => !p.stripePriceId).map((p) => p.key);
   const brief = briefProblems(m);
   const off = (svc) => Array.isArray(m.services) && !m.services.includes(svc);
+  const next = isNext(m);
+  const stack = stackProblems(m, r);
   return [
+    { id: "stack", skip: !m.stack, done: stack.length === 0, next: `layer 0 (references/layer0.md): ${stack.join("; ")}` },
     { id: "brief", done: brief.length === 0, next: `fill ship.json: ${brief.join("; ")}` },
     {
       id: "database",
       skip: off("supabase"),
-      done: Boolean(m.supabase?.projectRef && env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY && s.database),
+      done: Boolean(m.supabase?.projectRef && env[`${pub(m)}SUPABASE_URL`] && env[`${pub(m)}SUPABASE_PUBLISHABLE_KEY`] && s.database),
       next: !m.supabase?.projectRef
         ? "pick or create the Supabase project (ask before creating: it can cost money), then `ship-today supabase <ref> <url> <publishable key>`"
         : "apply supabase/migrations/*.sql in order with the Supabase MCP (check the ref first), run get_advisors, then `ship-today done database`",
@@ -159,25 +183,32 @@ function stages(r) {
         ? `create a Stripe product + price per paid plan with the Stripe MCP (test mode), then \`ship-today set plans.<key>.stripePriceId price_...\` for: ${missingPrices.join(", ")}`
         : "ask the person to paste STRIPE_SECRET_KEY and SUPABASE_SECRET_KEY into .env.local (see `ship-today env`)",
     },
-    { id: "build", done: Boolean(s.build), next: "build the core loop in src/app/app, the landing page and pricing copy, then `ship-today done build`" },
-    { id: "check", done: Boolean(s.check) && s.check === head(r), next: "`ship-today check` (typecheck, lint, build, smoke test); fix and repeat until it passes" },
-    { id: "deploy", skip: off("vercel"), done: Boolean(m.url), next: (m.vercel?.project ? "" : "`ship-today vercel` to link the Vercel project (a person runs `npx vercel login` first); ") + "ask first, then `ship-today deploy --confirm` (pushes .env.local to Vercel and deploys), then `ship-today stripe-webhook`" + (paid.length ? "" : " (skip the webhook: no paid plans)") },
+    { id: "build", done: Boolean(s.build), next: (next ? "build the core loop in src/app/app, the landing page and pricing copy" : "build the core loop end to end, following STACK.md and the installed skills") + ", then `ship-today done build`" },
+    { id: "check", done: Boolean(s.check) && s.check === head(r), next: `\`ship-today check\` (${next ? "typecheck, lint, build, smoke test" : (m.stack.checks ?? []).map((c) => c.name).join(", ") || "stack.checks"}); fix and repeat until it passes` },
+    m.stack?.ship?.run || (!next && !(m.services ?? []).includes("vercel"))
+      ? { id: "deploy", done: Boolean(m.url), next: `ask first, then ${m.stack.ship?.run ? "`ship-today deploy --confirm` (runs stack.ship.run)" : `ship it by hand (${m.stack.ship?.how ?? "stack.ship.how"})`}, then \`ship-today set url https://...\` (where people get it)` }
+      : { id: "deploy", skip: off("vercel"), done: Boolean(m.url), next: (m.vercel?.project ? "" : "`ship-today vercel` to link the Vercel project (a person runs `npx vercel login` first); ") + "ask first, then `ship-today deploy --confirm` (pushes .env.local to Vercel and deploys), then `ship-today stripe-webhook`" + (paid.length ? "" : " (skip the webhook: no paid plans)") },
     { id: "video", done: Boolean(m.launch?.video), next: "run the brag skill in this repo, then `ship-today set launch.video <path>` and `ship-today frames`" },
     { id: "launch", skip: off("producthunt"), done: Boolean(m.launch?.productHuntId), next: "`ship-today launch-kit`, then the Product Hunt MCP flow in references/launch.md; `ship-today set launch.productHuntId <id>`" },
   ];
 }
+const SKIP_DIRS = new Set(["node_modules", "target", "dist", "build", ".git", ".next", ".expo"]);
 // Fingerprint of the code a check covered: a later edit to src/ makes the check stale.
 function head(r) {
   const hash = createHash("sha1");
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const p = path.join(d, e.name);
-      if (e.isDirectory()) walk(p);
+      if (e.isDirectory()) SKIP_DIRS.has(e.name) || walk(p);
       else hash.update(e.name).update(fs.readFileSync(p));
     }
   };
-  if (fs.existsSync(path.join(r, "src"))) walk(path.join(r, "src"));
-  hash.update(fs.readFileSync(path.join(r, "package.json")));
+  for (const rel of load(r).stack?.src ?? ["src", "package.json"]) {
+    const p = path.join(r, rel);
+    if (!fs.existsSync(p)) continue;
+    if (fs.statSync(p).isDirectory()) walk(p);
+    else hash.update(rel).update(fs.readFileSync(p));
+  }
   return hash.digest("hex");
 }
 
@@ -204,10 +235,51 @@ const commands = {
 
   new() {
     const slug = slugify(args[0] ?? "");
-    if (!slug) fail('usage: ship-today new <slug> --name "Name" [--tagline "..."] [--parent <dir>]');
+    if (!slug) fail('usage: ship-today new <slug> --name "Name" [--tagline "..."] [--parent <dir>] [--stack rust,tauri --kind desktop]');
     const parent = path.resolve(String(flags.parent ?? process.cwd()));
     const dir = path.join(parent, slug);
     if (fs.existsSync(dir) && fs.readdirSync(dir).length) fail(`${dir} already exists and is not empty`);
+
+    const given = (f) => (flags[f] && flags[f] !== true ? String(flags[f]) : "");
+    const list = (v) => v.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const tech = list(given("stack"));
+    const picked = given("services") ? list(given("services")) : userCfg().services ?? DEFAULT_SERVICES;
+    const unknown = picked.filter((x) => !SERVICES[x]);
+    if (unknown.length) fail(`unknown service: ${unknown.join(", ")}. Choose from: ${Object.keys(SERVICES).join(", ")}`);
+    const base = {
+      name: given("name") || slug,
+      slug,
+      tagline: given("tagline"),
+      description: "",
+      audience: "",
+      coreLoop: "",
+      features: [],
+    };
+    const tail = { agent: pickAgent(), url: "", launch: { video: "", videoUrl: "", productHuntId: "" }, stages: {} };
+
+    // Any other stack: an empty repo with the recipe still to be researched (layer 0).
+    if (tech.length && !["next", "nextjs", "next.js"].includes(tech.join(","))) {
+      fs.mkdirSync(dir, { recursive: true });
+      // Database, payments and web hosting are opt-in here: `ship-today set services [...]`.
+      const services = given("services") ? picked : picked.filter((x) => !["supabase", "stripe", "vercel"].includes(x));
+      save(dir, {
+        ...base,
+        plans: [{ key: "free", name: "Free", price: 0, currency: "usd", interval: "month", features: [] }],
+        stack: { kind: given("kind") || "app", tech, scaffold: "", src: ["src"], checks: [], ship: { how: "", run: "" } },
+        services,
+        ...tail,
+      });
+      fs.writeFileSync(path.join(dir, ".gitignore"), ".env*\n\n# ship-today\n/launch/frames/\n/.ship-scaffold/\n");
+      writeMcp(dir, load(dir));
+      writeWrapper(dir, "codex");
+      writeWrapper(dir, pickAgent());
+      sh("git init -q", { cwd: dir });
+      sh("git add -A", { cwd: dir, quiet: true });
+      sh('git commit -q -m "Start from Ship Today"', { cwd: dir, quiet: true });
+      out(`created ${dir} (${tech.join(", ")})`);
+      out("next: layer 0. `ship-today skills`, research the stack, then `ship-today status`");
+      return;
+    }
 
     out(`scaffolding ${dir}`);
     const cna = `npx --yes create-next-app@latest "${slug}" --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes`;
@@ -253,23 +325,26 @@ const commands = {
     writeJson(path.join(dir, "package.json"), pkg);
 
     save(dir, {
-      name: flags.name && flags.name !== true ? String(flags.name) : slug,
-      slug,
-      tagline: flags.tagline && flags.tagline !== true ? String(flags.tagline) : "",
-      description: "",
-      audience: "",
-      coreLoop: "",
-      features: [],
+      ...base,
       plans: [
         { key: "free", name: "Free", price: 0, currency: "usd", interval: "month", features: [] },
         { key: "pro", name: "Pro", price: 900, currency: "usd", interval: "month", features: [], stripePriceId: "" },
       ],
-      agent: pickAgent(),
-      services: userCfg().services ?? DEFAULT_SERVICES,
+      stack: {
+        preset: "next",
+        kind: "web",
+        tech: ["nextjs", ...picked.filter((x) => ["supabase", "stripe"].includes(x))],
+        src: ["src", "package.json"],
+        checks: [
+          { name: "typecheck", run: "npm run typecheck --silent" },
+          { name: "lint", run: "npm run lint --silent" },
+          { name: "build", run: "npm run build --silent" },
+        ],
+        ship: { how: "Vercel production deploy" },
+      },
+      services: picked,
       supabase: { projectRef: "" },
-      url: "",
-      launch: { video: "", videoUrl: "", productHuntId: "" },
-      stages: {},
+      ...tail,
     });
 
     fs.writeFileSync(
@@ -305,7 +380,40 @@ const commands = {
 
     out(`\ncreated ${dir} (Next ${nextMajor}, ${fn}.ts)`);
     if (load(dir).services.includes("vercel")) vercelLink(dir);
-    out("next: fill the brief in ship.json, then `ship-today status`");
+    out("next: `ship-today skills` for the stack's skills, then the brief; `ship-today status` says what is left");
+  },
+
+  // ship-today scaffold "<command>"   run the stack's own generator and lay its output into this repo
+  scaffold() {
+    const r = root();
+    const cmd = args.join(" ").trim();
+    if (!cmd) fail('usage: ship-today scaffold "<the stack\'s create command, with its non-interactive flags>"');
+    const m = load(r);
+    const tmp = path.join(r, ".ship-scaffold");
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp);
+    // stdin is closed: a generator that stops to ask a question fails here instead of hanging.
+    const res = sh(cmd, { cwd: tmp, stdio: ["ignore", "pipe", "pipe"] });
+    if (!res.ok) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      fail(`scaffold failed\n${(res.stdout + res.stderr).trim().split(/\r?\n/).slice(-30).join("\n")}`);
+    }
+    // Generators either fill the folder they run in or make one folder inside it.
+    const made = fs.readdirSync(tmp);
+    const from = made.length === 1 && fs.statSync(path.join(tmp, made[0])).isDirectory() ? path.join(tmp, made[0]) : tmp;
+    const kept = [];
+    for (const name of fs.readdirSync(from)) {
+      const src = path.join(from, name);
+      const dst = path.join(r, name);
+      if (name === ".git") continue; // this repo already has its history
+      if (name === ".gitignore" && fs.existsSync(dst)) fs.appendFileSync(dst, "\n" + fs.readFileSync(src, "utf8"));
+      else if (fs.existsSync(dst)) kept.push(name);
+      else fs.renameSync(src, dst);
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+    (m.stack ??= {}).scaffold = cmd;
+    save(r, m);
+    out(`scaffolded into ${r}${kept.length ? `\nkept this repo's own: ${kept.join(", ")}` : ""}`);
   },
 
   // ship-today vercel   link this repo to its Vercel project (`new` does it when signed in)
@@ -354,6 +462,7 @@ const commands = {
     }
     node[parts.at(-1)] = value;
     save(r, m);
+    if (parts[0] === "services") writeMcp(r, m);
     out(`${keyPath} = ${JSON.stringify(value)}`);
   },
 
@@ -376,8 +485,8 @@ const commands = {
     m.supabase = { ...(m.supabase ?? {}), projectRef: ref };
     save(r, m);
     const mcpFile = writeMcp(r, m);
-    const pairs = { NEXT_PUBLIC_SUPABASE_URL: url ?? `https://${ref}.supabase.co` };
-    if (key) pairs.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = key;
+    const pairs = { [`${pub(m)}SUPABASE_URL`]: url ?? `https://${ref}.supabase.co` };
+    if (key) pairs[`${pub(m)}SUPABASE_PUBLISHABLE_KEY`] = key;
     setEnv(r, pairs);
     out(`pinned to ${ref}; ${mcpFile ?? "no MCP file for this tool"} and .env.local updated${key ? "" : " (publishable key still missing)"}`);
   },
@@ -393,7 +502,7 @@ const commands = {
         const i = a.indexOf("=");
         if (i < 1) fail(`not KEY=VALUE: ${a}`);
         const k = a.slice(0, i);
-        if (ENV_KEYS.find((e) => e.key === k)?.human) fail(`${k} is a secret: a person pastes it into .env.local, it never goes through chat`);
+        if (envKeys(m).find((e) => e.key === k)?.human) fail(`${k} is a secret: a person pastes it into .env.local, it never goes through chat`);
         pairs[k] = a.slice(i + 1);
       }
       setEnv(r, pairs);
@@ -402,8 +511,9 @@ const commands = {
     }
     const env = readEnv(r);
     const paid = paidPlans(m).length > 0;
-    for (const e of ENV_KEYS) {
+    for (const e of envKeys(m)) {
       if (e.paid && !paid) continue;
+      if (/SUPABASE/.test(e.key) && Array.isArray(m.services) && !m.services.includes("supabase")) continue;
       const from = typeof e.from === "function" ? e.from(m) : e.from;
       out(`${env[e.key] ? "set " : "MISS"} ${e.key}${env[e.key] ? "" : `\n       ${from}`}`);
     }
@@ -436,11 +546,14 @@ const commands = {
     const r = root();
     const m = load(r);
     const env = readEnv(r);
-    const steps = [
-      ["typecheck", "npm run typecheck --silent"],
-      ["lint", "npm run lint --silent"],
-      ["build", "npm run build --silent"],
-    ];
+    const steps = m.stack?.checks?.length
+      ? m.stack.checks.map((c) => [c.name, c.run])
+      : [
+          ["typecheck", "npm run typecheck --silent"],
+          ["lint", "npm run lint --silent"],
+          ["build", "npm run build --silent"],
+        ];
+    if (!isNext(m) && !m.stack.checks?.length) fail("stack.checks is empty: layer 0 records the commands that prove this stack builds");
     for (const [name, cmd] of steps) {
       const res = sh(cmd, { cwd: r, quiet: true });
       if (!res.ok) {
@@ -460,6 +573,12 @@ const commands = {
         out(`${good ? "ok  " : "FAIL"} stripe price ${p.key}${good ? "" : `: ${j.error?.message ?? `Stripe has ${j.unit_amount} ${j.currency}, ship.json has ${p.price} ${p.currency}`}`}`);
         if (!good) process.exit(1);
       }
+    }
+
+    if (!isNext(m)) {
+      (m.stages ??= {}).check = head(r);
+      save(r, m);
+      return out("passed");
     }
 
     const port = 4300 + Math.floor(Math.random() * 500);
@@ -499,6 +618,15 @@ const commands = {
     const r = root();
     if (!flags.confirm) fail("deploying is public. Ask the person, then run `ship-today deploy --confirm`.");
     const m = load(r);
+    if (m.stack?.ship?.run) {
+      const res = sh(m.stack.ship.run, { cwd: r, stdio: ["ignore", "pipe", "pipe"] });
+      const tailOf = (n) => (res.stdout + res.stderr).trim().split(/\r?\n/).slice(-n).join("\n");
+      if (!res.ok) fail(`ship failed: ${m.stack.ship.run}\n${tailOf(30)}`);
+      out(tailOf(8));
+      out(m.url ? `shipped; ship.json url = ${m.url}` : "shipped. Now `ship-today set url https://...`: the page where people get it");
+      return;
+    }
+    if (!isNext(m) && !(m.services ?? []).includes("vercel")) fail(`no stack.ship.run in ship.json. Ship it the way layer 0 found (${m.stack.ship?.how || "stack.ship.how is empty"}), then \`ship-today set url https://...\``);
     if (!m.vercel?.project && !vercelLink(r)) process.exit(1);
     // Only adds keys the host does not have. Vercel wants a person to approve replacing
     // a value, so a changed key is theirs to update: `vercel env add <KEY> production --force`.
@@ -637,6 +765,79 @@ commands.voice = async () => {
   out(file);
 };
 
+// ---------- layer 0: skills for the stack ----------
+// skills.sh is the public index; its `skills` CLI installs into the product and audits each one.
+const SKILLS_AGENT = { claude: "claude-code", codex: "codex", gemini: "gemini-cli", cursor: "cursor", copilot: "github-copilot", windsurf: "windsurf", cline: "cline", opencode: "opencode" };
+// Publishers that are the maker of the technology (or of the skill format). A hint for ranking, not a guarantee.
+const MAKERS = new Set(["anthropics", "vercel", "vercel-labs", "supabase", "stripe", "expo", "cloudflare", "google", "clerk", "tauri-apps", "flutter", "prisma", "remotion-dev", "shadcn", "sveltejs", "vuejs", "nuxt", "astro", "withastro", "denoland", "oven-sh", "resend", "neondatabase", "firebase", "aws", "awslabs", "hashicorp", "docker", "huggingface", "openai", "callstackincubator", "software-mansion", "better-auth", "tanstack", "trpc", "drizzle-team", "electron", "godotengine", "unity-technologies", "jetbrains", "apple", "android", "mongodb", "redis", "elastic", "sentry", "getsentry", "posthog", "convex-dev", "get-convex"]);
+const count = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
+
+// ship-today skills [query ...]              the best-known skills for each technology in the stack
+// ship-today skills add <source@skill ...>   install into this product, audited, and record them
+commands.skills = async () => {
+  if (args[0] === "add") return addSkills(args.slice(1));
+  const inProduct = flags.dir || fs.existsSync(path.join(process.cwd(), "ship.json"));
+  const m = inProduct ? load(root()) : {};
+  const queries = args.length ? args : m.stack?.tech ?? [];
+  if (!queries.length) fail("usage: ship-today skills <technology ...>  (inside a product it uses stack.tech)");
+  const have = new Set((m.stack?.skills ?? []).map((x) => x.id));
+  const limit = Number(flags.count ?? 8);
+  for (const q of queries) {
+    const res = await fetch(`https://skills.sh/api/search?q=${encodeURIComponent(q)}&limit=${limit * 2}`).catch(() => null);
+    if (!res?.ok) {
+      out(`${q}: skills.sh did not answer (${res?.status ?? "offline"})`);
+      continue;
+    }
+    const found = ((await res.json()).skills ?? [])
+      .map((x) => ({ id: `${x.source}@${x.skillId}`, installs: x.installs ?? 0, maker: MAKERS.has(String(x.source).split("/")[0].toLowerCase()) }))
+      .sort((a, b) => b.installs - a.installs)
+      .slice(0, limit);
+    out(`${q}`);
+    if (!found.length) out("  nothing on skills.sh; rely on the official docs");
+    for (const x of found) out(`  ${have.has(x.id) ? "have" : "    "} ${x.id.padEnd(62)} ${count(x.installs).padStart(6)} installs${x.maker ? "  maker" : ""}`);
+  }
+  out("\nadd with: ship-today skills add <source@skill ...>   (each is audited; read its SKILL.md before trusting it)");
+};
+
+function addSkills(specs) {
+  const r = root();
+  if (!specs.length) fail("usage: ship-today skills add <owner/repo@skill ...>");
+  const m = load(r);
+  const agent = SKILLS_AGENT[m.agent ?? "claude"];
+  let refused = false;
+  for (const spec of specs) {
+    const at = spec.lastIndexOf("@");
+    const [source, skill] = [spec.slice(0, at), spec.slice(at + 1)];
+    if (at < 1 || !/^[\w.-]+\/[\w.-]+$/.test(source) || !/^[\w.-]+$/.test(skill)) fail(`not owner/repo@skill: ${spec}`);
+    const res = sh(`npx --yes skills add ${source} --skill ${skill} --project${agent ? ` --agent ${agent}` : ""} --yes --copy --json`, { cwd: r, stdio: ["ignore", "pipe", "pipe"], timeout: 180000 });
+    let got;
+    try {
+      got = JSON.parse(res.stdout.slice(res.stdout.search(/^\[\s*$/m)))[0];
+    } catch {}
+    if (got?.status !== "installed") {
+      out(`FAIL ${spec}: ${got?.error ?? (res.stdout + res.stderr).trim().split(/\r?\n/).slice(-3).join(" ")}`);
+      refused = true;
+      continue;
+    }
+    const sec = got.security ?? {};
+    const audit = sec.gen ? `${sec.gen}, socket ${sec.socket}, snyk ${sec.snyk}` : "no audit";
+    // A skill is instructions the model will follow. One the audit flags does not stay, unless a person says so.
+    if (sec.flagged && !flags.force) {
+      sh(`npx --yes skills remove ${got.name} --yes`, { cwd: r, stdio: ["ignore", "pipe", "pipe"], timeout: 120000 });
+      fs.rmSync(got.path, { recursive: true, force: true });
+      out(`REFUSED ${spec}: the audit flagged it (${audit}). ${sec.details ?? ""}`);
+      refused = true;
+      continue;
+    }
+    const entry = { id: spec, name: got.name, path: path.relative(r, got.path).replaceAll("\\", "/"), audit };
+    const k = (m.stack ??= {});
+    k.skills = [...(k.skills ?? []).filter((x) => x.id !== spec), entry];
+    save(r, m);
+    out(`ok   ${spec} -> ${entry.path} (${audit})`);
+  }
+  if (refused) process.exit(1);
+}
+
 // ---------- other AI coding tools ----------
 // Claude Code loads the skill natively. Every other tool gets a small wrapper file
 // in the project that points it at the same SKILL.md, so there is one source of truth.
@@ -714,14 +915,32 @@ function pickAgent() {
   if (!AGENTS[k]) fail(`unknown tool "${k}". Run \`ship-today agents\` for the list.`);
   return k;
 }
+// The catalog: services a product can be connected to in one step. Each is the vendor's own
+// hosted MCP server (sign-in is OAuth in the browser), a CLI login, or a pasted key.
+// role is what the model matches against what the product needs when it recommends.
 const SERVICES = {
-  supabase: { name: "Supabase", what: "database and sign-in", mcp: "https://mcp.supabase.com/mcp" },
-  stripe: { name: "Stripe", what: "payments", mcp: "https://mcp.stripe.com" },
-  vercel: { name: "Vercel", what: "hosting and deploys", mcp: "https://mcp.vercel.com", login: "npx --yes vercel login", who: () => vercelUser() },
-  producthunt: { name: "Product Hunt", what: "the launch", mcp: "https://mcp.producthunt.com/mcp" },
-  github: { name: "GitHub", what: "a repo for the code", login: "gh auth login", needs: "gh", who: () => (sh("gh auth status", { quiet: true }).ok ? "signed in" : "") },
-  elevenlabs: { name: "ElevenLabs", what: "narration for the launch video", key: "ELEVENLABS_API_KEY" },
+  supabase: { name: "Supabase", role: "data", what: "Postgres database and sign-in", mcp: "https://mcp.supabase.com/mcp" },
+  neon: { name: "Neon", role: "data", what: "serverless Postgres, no auth", mcp: "https://mcp.neon.tech/mcp" },
+  clerk: { name: "Clerk", role: "auth", what: "sign-in and user management", mcp: "https://mcp.clerk.com/mcp" },
+  stripe: { name: "Stripe", role: "payments", what: "payments and subscriptions", mcp: "https://mcp.stripe.com" },
+  paddle: { name: "Paddle", role: "payments", what: "payments as merchant of record (handles sales tax)", mcp: "https://mcp.paddle.com/mcp" },
+  revenuecat: { name: "RevenueCat", role: "payments", what: "in-app purchases for phone apps", mcp: "https://mcp.revenuecat.ai/mcp" },
+  vercel: { name: "Vercel", role: "hosting", what: "web hosting and deploys", mcp: "https://mcp.vercel.com", login: "npx --yes vercel login", who: () => vercelUser() },
+  netlify: { name: "Netlify", role: "hosting", what: "web hosting and deploys", mcp: "https://netlify-mcp.netlify.app/mcp" },
+  cloudflare: { name: "Cloudflare", role: "hosting", what: "Workers, Pages, D1, R2", mcp: "https://bindings.mcp.cloudflare.com/mcp" },
+  render: { name: "Render", role: "hosting", what: "servers, workers and databases that stay running", mcp: "https://mcp.render.com/mcp" },
+  railway: { name: "Railway", role: "hosting", what: "servers and databases that stay running", mcp: "https://mcp.railway.com" },
+  expo: { name: "Expo", role: "hosting", what: "phone app builds and store submission (EAS)", mcp: "https://mcp.expo.dev/mcp" },
+  github: { name: "GitHub", role: "code", what: "a repo, CI and releases", mcp: "https://api.githubcopilot.com/mcp/", login: "gh auth login", needs: "gh", who: () => (sh("gh auth status", { quiet: true }).ok ? "signed in" : "") },
+  resend: { name: "Resend", role: "email", what: "email the product sends", mcp: "https://mcp.resend.com/mcp" },
+  posthog: { name: "PostHog", role: "analytics", what: "product analytics and feature flags", mcp: "https://mcp.posthog.com/mcp" },
+  sentry: { name: "Sentry", role: "errors", what: "error and crash reports", mcp: "https://mcp.sentry.dev/mcp" },
+  context7: { name: "Context7", role: "docs", what: "current docs for any library (layer 0 research)", mcp: "https://mcp.context7.com/mcp" },
+  producthunt: { name: "Product Hunt", role: "launch", what: "the launch", mcp: "https://mcp.producthunt.com/mcp" },
+  elevenlabs: { name: "ElevenLabs", role: "launch", what: "narration for the launch video", key: "ELEVENLABS_API_KEY" },
 };
+// A product can also carry its own: `ship-today connect <name> --mcp <url>` keeps it in ship.json `mcp`.
+const svcOf = (m, key) => SERVICES[key] ?? (m?.mcp?.[key] ? { name: key, role: "custom", what: "added for this product", mcp: m.mcp[key] } : undefined);
 const DEFAULT_SERVICES = ["supabase", "stripe", "vercel", "producthunt"];
 // Where each tool reads project-level MCP servers, and the shape of one entry.
 const MCP_FILES = {
@@ -734,13 +953,13 @@ const MCP_FILES = {
 };
 function mcpUrl(svc, m) {
   const ref = m?.supabase?.projectRef;
-  return svc === "supabase" && ref ? `${SERVICES.supabase.mcp}?project_ref=${ref}` : SERVICES[svc].mcp;
+  return svc === "supabase" && ref ? `${SERVICES.supabase.mcp}?project_ref=${ref}` : svcOf(m, svc).mcp;
 }
 // Write the product's services into its tool's MCP file, keeping whatever else is there.
 function writeMcp(dir, m) {
   const spec = MCP_FILES[m.agent ?? "claude"];
   if (!spec) return null;
-  const want = (m.services ?? DEFAULT_SERVICES).filter((s) => SERVICES[s]?.mcp);
+  const want = (m.services ?? DEFAULT_SERVICES).filter((s) => svcOf(m, s)?.mcp);
   const file = path.join(dir, spec.file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (spec.toml) {
@@ -862,8 +1081,7 @@ function text(title, { secret = false, hint = "" } = {}) {
 }
 
 // Sign in to one service and connect it to the chosen tool.
-async function connect(svc, agent, live) {
-  const s = SERVICES[svc];
+async function connect(svc, agent, live, s = SERVICES[svc]) {
   out(`\n${accent("▲")} ${bold(s.name)} ${dim(s.what)}`);
   const run = (cmd) => spawnSync(cmd, { shell: true, stdio: "inherit" }).status === 0;
 
@@ -889,7 +1107,8 @@ async function connect(svc, agent, live) {
     const spec = MCP_FILES[agent];
     if (agent === "claude" && has("claude")) {
       // User scope, so every product has it. A product's own .mcp.json still wins, which is how Supabase gets pinned.
-      const known = !sh(`claude mcp get ${svc}`, { quiet: true }).stdout.includes("No MCP server named");
+      const got = sh(`claude mcp get ${svc}`, { quiet: true });
+      const known = !(got.stdout + got.stderr).includes("No MCP server named"); // a product's own MCP file counts
       if (!known) sh(`claude mcp add --transport http -s user ${svc} ${s.mcp}`, { quiet: true });
       out(`  ${green("✔")} ${known ? "already in" : "added to"} Claude Code`);
       if (!live) out(`  sign in yourself: claude mcp login ${svc}`);
@@ -901,6 +1120,46 @@ async function connect(svc, agent, live) {
     }
   }
 }
+
+// ship-today services   the catalog, by what each is for, and which this product uses
+commands.services = () => {
+  const m = flags.dir || fs.existsSync(path.join(process.cwd(), "ship.json")) ? load(root()) : {};
+  const on = new Set(m.services ?? []);
+  const all = [...Object.keys(SERVICES), ...Object.keys(m.mcp ?? {}).filter((k) => !SERVICES[k])];
+  const roles = [...new Set(all.map((k) => svcOf(m, k).role))];
+  for (const role of roles) {
+    out(role);
+    for (const k of all.filter((x) => svcOf(m, x).role === role)) {
+      const s = svcOf(m, k);
+      out(`  ${on.has(k) ? "on " : "   "} ${k.padEnd(12)} ${s.what}${dim(`  (${s.mcp ? "sign in with a click" : s.key ? "a key" : "a login"})`)}`);
+    }
+  }
+  out("\nconnect: ship-today connect <name ...>     anything else: ship-today connect <name> --mcp https://...");
+};
+
+// ship-today connect [name ...]            add services to this product and sign in to each
+// ship-today connect <name> --mcp <url>    a service that is not in the catalog
+// ship-today connect none                  this product uses no services
+commands.connect = async () => {
+  const r = root();
+  const m = load(r);
+  const names = args.filter((a) => a !== "none").map((a) => a.toLowerCase());
+  if (flags.mcp && flags.mcp !== true) {
+    if (names.length !== 1 || !/^[a-z0-9-]+$/.test(names[0])) fail("usage: ship-today connect <one-name> --mcp https://...");
+    if (!/^https:\/\/\S+$/.test(String(flags.mcp))) fail("--mcp takes an https url");
+    (m.mcp ??= {})[names[0]] = String(flags.mcp);
+  }
+  const bad = names.filter((n) => !svcOf(m, n));
+  if (bad.length) fail(`not in the catalog: ${bad.join(", ")}. See \`ship-today services\`, or give its server: ship-today connect <name> --mcp https://...`);
+  m.services = [...new Set([...(m.services ?? []), ...names])];
+  if (m.stack) m.stack.systems = true; // the recommendation was made and answered
+  save(r, m);
+  const file = writeMcp(r, m);
+  const live = Boolean(process.stdin.isTTY);
+  for (const svc of names.length ? names : m.services) await connect(svc, m.agent ?? "claude", live, svcOf(m, svc));
+  out(`\n${m.name} uses: ${m.services.join(", ") || "no services"}${file ? `  (${file})` : ""}`);
+  if (!live && m.services.length) out("one step for a person: run `ship-today connect` in a terminal in this folder. It opens each sign-in in the browser. Then restart the AI tool here so the new servers load.");
+};
 
 // ship-today setup [--agent x] [--services a,b] [--yes]   pick a tool and services, sign in to each
 commands.setup = async () => {
@@ -967,11 +1226,15 @@ const HELP = `ship-today: one idea in, one launched product out.
   ship-today "a habit tracker for dog owners"    start a product (opens Claude Code)
   ship-today status                              where this product is and what comes next
 
+  Any stack: say it in the idea ("a Tauri desktop app that...", "an Expo app for...").
+  The stack is researched and its skills collected before anything is built.
+
   ship-today "an idea" --agent codex             same, in another tool (see \`ship-today agents\`)
 
   ship-today                                     guided setup: pick your tool and services, sign in to each
 
   setup     setup, install, doctor, addons, agents
+  stack     services, connect, skills, skills add, scaffold
   product   new, status, set, done, supabase, vercel, env
   ship      check, deploy, stripe-webhook
   launch    voice, frames, launch-kit

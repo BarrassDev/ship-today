@@ -5,7 +5,7 @@
     {
       "name": "ship-today",
       "source": "./",
-      "description": "One idea in, one launched product out: Next.js, Supabase, Stripe, a launch video and a Product Hunt launch."
+      "description": "One idea in, one launched product out, on any stack: web, desktop, mobile, CLI. Next.js, Supabase and Stripe by default."
     }
   ]
 }

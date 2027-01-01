@@ -22,6 +22,7 @@ There are no dependencies and no build step. The CLI is one file:
 | A step that needs no judgement | a command in `scripts/ship.mjs` |
 | What the model does at a stage | `skills/ship-today/SKILL.md` |
 | A trap in Next.js, Supabase or Stripe | `references/stack.md` |
+| How any other stack is researched and recorded | `references/layer0.md` |
 | Something every new product should start with | `templates/` |
 | Support for another AI coding tool | the `AGENTS` table in `scripts/ship.mjs` |
 
@@ -33,7 +34,9 @@ ship-today new scratch-test --parent <a temp folder>
 cd <a temp folder>/scratch-test && ship-today check
 ```
 
-`check` must pass on a fresh scaffold. Keep pull requests to one change, and
+`check` must pass on a fresh scaffold. For a change to the stack recipe, also
+run `ship-today new scratch-cli --stack rust,clap --kind cli` through
+`skills`, `scaffold` and `check`. Keep pull requests to one change, and
 say what you ran.
 
 ## Rules of the house

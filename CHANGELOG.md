@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0
+
+- Any stack. Say it in the idea ("a Tauri desktop app", "an Expo app", "a Go
+  CLI") and the product is built on that; Next.js stays the default for web
+  products.
+- Layer 0, a new first stage: the stack is researched from its current docs
+  and the skills written for it are collected before anything is built.
+- `ship-today skills` finds the best-known skills on skills.sh for each
+  technology; `ship-today skills add` installs them into the product, audited.
+- The model recommends the services a product needs, and `ship-today connect`
+  adds them and signs in to each in the browser. Nineteen built in (Neon,
+  Clerk, Paddle, RevenueCat, Netlify, Cloudflare, Render, Railway, Expo,
+  Resend, PostHog, Sentry, Context7 and the original six); any other hosted
+  MCP server with `--mcp`.
+- `ship-today scaffold "<command>"` runs a stack's own generator into the repo.
+- `ship-today check` and `ship-today deploy` run the stack's own commands.
+- `ship-today new --services a,b` picks services for one product.
+
 ## 0.1.1
 
 First release.
