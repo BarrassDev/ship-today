@@ -5,7 +5,7 @@
     {
       "name": "ship-today",
       "source": "./",
-      "description": "One idea in, one launched product out, on any stack: web, desktop, mobile, CLI. Next.js, Supabase and Stripe by default."
+      "description": "One idea in, one real answer out: builds the MVP on any stack, launches it, and counts whether anyone wants it. Next.js, Supabase and Stripe by default."
     }
   ]
 }

@@ -6,7 +6,7 @@
 
 # Ship Today
 
-**One idea in. One launched product out.**
+**One idea in. One real answer out.**
 
 A skill and CLI for AI coding tools that takes an idea all the way to a live,
 launched product and a real answer on whether anyone wants it, on your
@@ -115,7 +115,7 @@ npx ship-today
 ```
 
 ```
-▲ Ship Today  one idea in, one launched product out
+▲ Ship Today  one idea in, one real answer out
 
 ✔ Which AI coding tool do you use? Claude Code
 ? Which services will your products use?  space to tick, a for all, enter to confirm

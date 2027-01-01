@@ -1274,7 +1274,7 @@ commands.library = () => {
 commands.setup = async () => {
   const live = Boolean(process.stdin.isTTY) && !flags.yes;
   const cfg = userCfg();
-  out(`\n${accent("▲")} ${bold("Ship Today")} ${dim("one idea in, one launched product out")}\n`);
+  out(`\n${accent("▲")} ${bold("Ship Today")} ${dim("one idea in, one real answer out")}\n`);
 
   const agent =
     flags.agent && flags.agent !== true
@@ -1331,7 +1331,7 @@ function go(idea) {
   process.exit(r.status ?? 1);
 }
 
-const HELP = `ship-today: one idea in, one launched product out, and an answer on whether anyone wants it.
+const HELP = `ship-today: one idea in, one real answer out. Build the MVP, launch it, find out if anyone wants it.
 
   ship-today "a habit tracker for dog owners"    start a product (opens Claude Code)
   ship-today status                              where this product is and what comes next

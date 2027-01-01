@@ -5,7 +5,7 @@ description: Prompt to validation. Takes one idea to a live first product and a 
 
 # Ship Today
 
-One idea in, one launched product out, and an answer on whether anyone wants
+One idea in, one real answer out: a launched first product and a count of who wants
 it. On whatever the idea calls for: a web app, a desktop app, a phone app, a
 CLI, an API, a library, a game.
 
