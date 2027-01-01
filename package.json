@@ -42,7 +42,7 @@
     "launch"
   ],
   "license": "MIT",
-  "homepage": "https://ship-today-site.vercel.app",
+  "homepage": "https://ship-today.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/BarrassDev/ship-today.git"

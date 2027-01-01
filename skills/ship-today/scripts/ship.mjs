@@ -957,7 +957,7 @@ function mcpUrl(svc, m) {
 }
 // The Ship Today library: guidance the AI tool reads before it researches. Free entries need
 // no account; a key from the site (`ship-today library <key>`) opens the rest on the Pro plan.
-const LIBRARY = { name: "ship-today", mcp: "https://ship-today-site.vercel.app/api/mcp", site: "https://ship-today-site.vercel.app" };
+const LIBRARY = { name: "ship-today", mcp: "https://ship-today.dev/api/mcp", site: "https://ship-today.dev" };
 const LIBRARY_KEY = /^st_[A-Za-z0-9_-]{32}$/;
 // Claude Code gets the library at user scope, so every product has it and the key never
 // lands in a product's files. Returns what happened, for the caller to print.

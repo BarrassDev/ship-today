@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://ship-today-site.vercel.app">
+<a href="https://ship-today.dev">
   <img src="https://raw.githubusercontent.com/BarrassDev/ship-today/master/assets/icon.png" width="128" height="128" alt="Ship Today icon">
 </a>
 
@@ -12,9 +12,9 @@ A skill and CLI for AI coding tools that takes an idea all the way to a live,
 paid, launched product, on your machine and your own accounts.
 
 <p>
-  <a href="https://ship-today-site.vercel.app"><img src="https://img.shields.io/badge/Website-ship--today-ff7a29?style=for-the-badge&logo=vercel&logoColor=white" alt="Website"></a>
+  <a href="https://ship-today.dev"><img src="https://img.shields.io/badge/Website-ship--today-ff7a29?style=for-the-badge&logo=vercel&logoColor=white" alt="Website"></a>
   <a href="https://www.npmjs.com/package/ship-today"><img src="https://img.shields.io/badge/npx-ship--today-cb3837?style=for-the-badge&logo=npm&logoColor=white" alt="npm"></a>
-  <a href="https://ship-today-site.vercel.app/shipped"><img src="https://img.shields.io/badge/Shipped-the%20wall-141414?style=for-the-badge" alt="The Shipped wall"></a>
+  <a href="https://ship-today.dev/shipped"><img src="https://img.shields.io/badge/Shipped-the%20wall-141414?style=for-the-badge" alt="The Shipped wall"></a>
 </p>
 
 <p>
@@ -64,7 +64,7 @@ connects the ones you say yes to: `ship-today connect` opens each sign-in in
 your browser, no keys to copy. Nineteen are built in and any other hosted MCP
 server can be added with `--mcp`.
 
-[Its own website](https://ship-today-site.vercel.app), launch video and
+[Its own website](https://ship-today.dev), launch video and
 Product Hunt draft were made by Ship Today running on itself.
 
 ## Contents
@@ -262,7 +262,7 @@ Three rules hold it together:
 
 ## Shipped something?
 
-Add it to [the wall](https://ship-today-site.vercel.app/shipped). It is free.
+Add it to [the wall](https://ship-today.dev/shipped). It is free.
 
 ## Contributing
 
@@ -275,5 +275,5 @@ Issues and pull requests are welcome. Start with
 [MIT](LICENSE)
 
 <div align="center">
-  <sub><a href="https://ship-today-site.vercel.app">ship-today-site.vercel.app</a></sub>
+  <sub><a href="https://ship-today.dev">ship-today.dev</a></sub>
 </div>
