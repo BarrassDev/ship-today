@@ -1,12 +1,26 @@
 ---
 name: ship-today
-description: Prompt to product. Turns one idea into a live, launched product on whatever stack the idea calls for - a web app, a desktop app (Rust, Tauri), a phone app (Expo), a CLI, an API, a library, a game. It first researches that stack and collects the skills written for it, then builds, checks, ships, makes a brag launch video and launches on Product Hunt, with every deterministic step run by one script. Web products with no stack named get the built-in Next.js, Supabase and Stripe preset. Use when someone says "/ship-today", "Ship Today", "build me an MVP", "build me an app", "turn this idea into a product", "ship a SaaS for X", "prompt to product", or wants to carry on with a product that has a ship.json in it.
+description: Prompt to validation. Takes one idea to a live first product and a real answer on whether anyone wants it. It writes down the bet (who will do what, and the number that proves it), builds only the smallest product that can test it on whatever stack the idea calls for (web, desktop with Rust or Tauri, phone with Expo, CLI, API, library, game), ships it, makes a brag launch video and short videos, launches on Product Hunt, then counts the signal and records a verdict - with every deterministic step run by one script. It researches the stack and collects its skills first; web products with no stack named get the built-in Next.js, Supabase and Stripe preset. Use when someone says "/ship-today", "Ship Today", "build me an MVP", "build me an app", "validate this idea", "turn this idea into a product", "ship a SaaS for X", "prompt to product", or wants to carry on with a product that has a ship.json in it.
 ---
 
 # Ship Today
 
-One idea in, one launched product out, on whatever the idea calls for: a web
-app, a desktop app, a phone app, a CLI, an API, a library, a game.
+One idea in, one launched product out, and an answer on whether anyone wants
+it. On whatever the idea calls for: a web app, a desktop app, a phone app, a
+CLI, an API, a library, a game.
+
+**The product is not the goal. The answer is.** A run goes from a prompt to a
+validated (or cheaply killed) idea:
+
+```
+idea -> bet -> smallest product that can test it -> video, Product Hunt, short videos -> count -> verdict
+```
+
+The **bet** is written before any product code: who will do what, the one
+countable signal that proves it, how many, by when. It decides what gets
+built (only what the test needs) and what the launch is for (asking the
+question of strangers). `references/validate.md` is the whole method: read
+it at the brief and again at the video stage.
 
 The prompt sets the stack. **Layer 0** then researches that stack as it is
 today and collects the skills written for it, before any product code. A web
@@ -46,8 +60,12 @@ Rules that hold the whole way:
 
 - **If a step can be scripted, it goes in the script.** When you find yourself
   doing the same mechanical thing by hand, add a command to `ship.mjs` instead.
-- **Cut scope, not corners.** A first version has one core loop and at most
-  three features. Everything else goes in `ship.json` under `later`.
+- **Cut scope, not corners.** A first version is the core loop, the pitch,
+  the way to give the signal, and the count. The test for anything else:
+  would the bet be untestable without it? If not it goes in `ship.json` under
+  `later`. Three features at most.
+- **Reach is not demand.** Upvotes, likes and views say people saw it. Only
+  the bet's signal says they want it. Never report the first as the second.
 - **Secrets never pass through chat.** Two keys are pasted by the person into
   `.env.local` (`ship-today env` says which and where). Never ask for them in a
   message, echo them, or commit them.
@@ -94,6 +112,12 @@ Load the Product Hunt tools and search for what already exists:
 seconds of this decides the angle. Tell the person in two or three lines: what
 exists, the gap, and the angle you are taking. If the idea is already well
 served and you have no angle, say so before building.
+
+This is the first evidence, so read it as evidence: products like it with
+real followings mean the problem is real and the angle must differ; nothing
+like it means either a gap or a problem nobody has, and the bet has to find
+out which. Name the **riskiest assumption** in a line (usually "these people
+have this problem badly enough to act"). The bet tests that one.
 
 Pick the name and a slug, and read the stack off the prompt (the table in
 `references/layer0.md`). Then:
@@ -164,6 +188,14 @@ does, in a sentence), `features` (three at most), `plans` (price in minor
 units; `interval` is `month`, `year` or `once`; a `price: 0` plan is fine and a
 free-only product skips payments). `ship-today status` validates it.
 
+Then **the bet**, with the person (`references/validate.md`, section 1):
+`bet.claim` (who will do what, one sentence), `bet.signal` (the strongest
+countable thing the first version can collect: `paid`, `signups`,
+`installs`; never votes or views), `bet.target` and `bet.days`. Propose the
+number, say it is a judgement, and let them change it now: it does not move
+after launch. Fold this into the one question you ask at the start. Then cut
+`features` to what the bet needs.
+
 The database and payments stages show as `skip` unless `supabase` and
 `stripe` are in the product's services. Other stacks start without them; add
 one only when the core loop needs it (`references/layer0.md`, "Services on
@@ -201,6 +233,12 @@ Checkout, the billing portal and the webhook are already written. The
 webhook endpoint itself is created after the deploy.
 
 ### 4. Build
+
+On every stack the first version is four things and no more: the core loop,
+the pitch page, **the way to give the signal** (the checkout, the sign-up,
+the install command: one, obvious, working on the live product) and **the
+count** (each number in `references/validate.md` section 4 can be read on
+the day; add page analytics if nothing counts visitors yet).
 
 **Any other stack:** build the one thing from `coreLoop`, working end to end,
 the way `STACK.md` and the installed skills say to for this stack. If people
@@ -265,10 +303,18 @@ prints the reminder; the MCP cannot change auth settings). Finish by signing
 in on the live site and buying the paid plan with card `4242 4242 4242 4242`:
 the plan on `/app` should change. That purchase is the real acceptance test.
 
-### 7. Video (brag)
+### 7. Video (brag, then short videos)
+
+The videos are how the bet gets asked of strangers, so they pitch the claim,
+not the feature list. Search the library first (`content-start` is free).
 
 Run the **brag** skill from the product's repo; it reads the code and makes
-the launch video. Then:
+the launch video. Brief it with `bet.claim`: open on the result, show the
+real interface, one thing said. Then make **two or three short vertical
+videos, each with a different hook** for the same claim
+(`references/validate.md`, section 3). They are the cheapest test of which
+angle lands. Keep each plan in `launch/content/<nn>-<slug>/`, draft the
+posts, and let the person publish them. Then:
 
 ```
 ship-today set launch.video <path to the mp4>
@@ -280,6 +326,36 @@ ship-today frames                     # stills for the Product Hunt gallery
 `ship-today launch-kit`, then follow `references/launch.md`. The launch is a draft
 until the person picks a day and approves the preview. Never schedule on your
 own judgement.
+
+While the launch is a draft, list the other places the claim's people
+already are (the library's `selling-launch-places`) and draft those posts
+too. Product Hunt's visitors like new products for their own sake, so it is
+one test, not the answer.
+
+### 9. Validate
+
+Read `references/validate.md`, sections 4 to 6. From the day it is public:
+
+```
+ship-today signal visitors=412 signups=38 paid=3 votes=120   # totals so far, read from the real sources
+ship-today signal                                            # where the bet stands
+ship-today verdict go|change|stop "one line why, with the numbers"
+```
+
+1. Take a reading on day 1, 3, 7 and the last day. Numbers come from the
+   source (analytics, Stripe, the users table, the registry, Product Hunt's
+   `get_launch` and `list_comments`), never from an estimate.
+2. Read in order: did strangers arrive, did they understand, did they want
+   it. Too few visitors is a reach problem: another video, another place.
+   Do not judge the idea on it.
+3. When the target is reached or the window closes, lay the numbers against
+   the bet and recommend **go**, **change** or **stop** in a line. The person
+   decides; record it with `ship-today verdict`. `change` files the bet and
+   reopens the brief for a new one that changes one thing. A clear, cheap
+   **stop** is a result, not a failure: say it plainly.
+
+A run that stops at "launched" is not finished. If the session ends first,
+`ship-today status` in the repo picks it up at this stage.
 
 Once the product is live, offer to list it on the Shipped wall: with the
 person's yes, call `add_to_wall` (name, https address, one-line tagline). It

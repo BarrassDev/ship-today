@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- Prompt to validation. Every product now starts with a bet: who will do
+  what, the one countable signal that proves it, how many and by when. The
+  first version is cut to what that test needs.
+- The launch is the test: a launch video, two or three short videos with
+  different hooks, Product Hunt and other places all ask the same claim.
+- A new last stage, validate. `ship-today signal visitors=412 paid=3` records
+  the real totals and shows where the bet stands; `ship-today verdict
+  go|change|stop "why"` records the decision. `change` files the bet and
+  opens a new one.
+- Upvotes and views are recorded as reach and never accepted as the signal.
+
 ## 0.3.0
 
 - The Ship Today library: guidance your AI tool reads before it researches.

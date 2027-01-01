@@ -76,6 +76,10 @@ have to know which service does which. You do, so recommend.
    Put that on their list and carry on with the skills and the research,
    which need none of it. Never ask for a password or key in chat.
 
+The bet needs counting (`references/validate.md`, section 4). If the product
+has a page and nothing in the list counts visitors, recommend one that does
+(PostHog, or the host's own analytics).
+
 Context7 is worth connecting on every product: it serves current docs for
 the research below and needs no account.
 

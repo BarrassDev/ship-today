@@ -1,5 +1,9 @@
 # Launch: brag video, then Product Hunt
 
+The launch is the bet being asked of strangers (`references/validate.md`).
+Write every field from `bet.claim`, have the counting in place before the
+day, and take the first `ship-today signal` reading that evening.
+
 ## The video
 
 Run the brag skill from the product repo. It reads the code, so the product

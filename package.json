@@ -1,7 +1,7 @@
 {
   "name": "ship-today",
-  "version": "0.3.0",
-  "description": "One idea in, one launched product out. A Claude Code skill and CLI for any stack: it researches the stack, collects its skills, builds, ships, and launches on Product Hunt. Next.js, Supabase and Stripe by default.",
+  "version": "0.4.0",
+  "description": "One idea in, one launched product out, and an answer on whether anyone wants it. A Claude Code skill and CLI for any stack: it writes the bet, researches the stack, collects its skills, builds, ships, and launches on Product Hunt. Next.js, Supabase and Stripe by default.",
   "type": "module",
   "bin": {
     "ship-today": "skills/ship-today/scripts/ship.mjs"

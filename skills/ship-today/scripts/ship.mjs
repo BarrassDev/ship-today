@@ -130,6 +130,11 @@ function briefProblems(m) {
   if (!m.coreLoop) p.push("coreLoop (the one thing a user does, in a sentence)");
   if (!(m.features ?? []).length) p.push("features (3 at most for a first version)");
   else if (m.features.length > 3) p.push(`features has ${m.features.length}; cut to 3`);
+  if (m.bet) {
+    if (!m.bet.claim) p.push("bet.claim (who will do what, in one sentence: the thing this launch tests)");
+    if (!m.bet.signal) p.push("bet.signal (the one countable thing that proves it: paid, signups, installs)");
+    if (!(m.bet.target > 0)) p.push("bet.target (how many within bet.days, agreed with the person before launch)");
+  }
   if (!(m.plans ?? []).length) p.push("plans (at least one, price 0 is fine)");
   for (const pl of m.plans ?? []) {
     if (!pl.key || !pl.name || typeof pl.price !== "number") p.push(`plan ${pl.key || "?"} needs key, name, price (minor units)`);
@@ -190,9 +195,27 @@ function stages(r) {
       : { id: "deploy", skip: off("vercel"), done: Boolean(m.url), next: (m.vercel?.project ? "" : "`ship-today vercel` to link the Vercel project (a person runs `npx vercel login` first); ") + "ask first, then `ship-today deploy --confirm` (pushes .env.local to Vercel and deploys), then `ship-today stripe-webhook`" + (paid.length ? "" : " (skip the webhook: no paid plans)") },
     { id: "video", done: Boolean(m.launch?.video), next: "run the brag skill in this repo, then `ship-today set launch.video <path>` and `ship-today frames`" },
     { id: "launch", skip: off("producthunt"), done: Boolean(m.launch?.productHuntId), next: "`ship-today launch-kit`, then the Product Hunt MCP flow in references/launch.md; `ship-today set launch.productHuntId <id>`" },
+    ...validateStage(m),
   ];
 }
 const SKIP_DIRS = new Set(["node_modules", "target", "dist", "build", ".git", ".next", ".expo"]);
+// The last stage: read the signal against the bet and record a verdict.
+function validateStage(m) {
+  if (!m.bet) return [];
+  return [{ id: "validate", after: "launch", done: Boolean(m.bet.verdict), next: !(m.bet.readings ?? []).length
+    ? `once it is in front of strangers: \`ship-today signal visitors=<n> ${m.bet.signal || "<signal>"}=<n>\` with totals from the real sources (references/validate.md)`
+    : "`ship-today signal` for where the bet stands; when the window closes or the target is reached, the person decides: `ship-today verdict go|change|stop \"why\"`" }];
+}
+const DAY = 86400000;
+// Where the bet stands, from its readings. Readings are running totals, newest last.
+function betState(b) {
+  const last = (b.readings ?? []).at(-1);
+  const have = Number(last?.[b.signal] ?? 0);
+  const day = b.started ? Math.floor((Date.now() - Date.parse(b.started)) / DAY) + 1 : 0;
+  const left = b.days - day + 1;
+  const state = have >= b.target ? "reached" : b.started && left <= 0 ? "closed" : "open";
+  return { last, have, day, left, state };
+}
 // Fingerprint of the code a check covered: a later edit to src/ makes the check stale.
 function head(r) {
   const hash = createHash("sha1");
@@ -254,6 +277,8 @@ const commands = {
       audience: "",
       coreLoop: "",
       features: [],
+      // What this launch is testing. Written before the build, never moved after the numbers come in.
+      bet: { claim: "", signal: "", target: 0, days: 14, readings: [], verdict: "" },
     };
     const tail = { agent: pickAgent(), url: "", launch: { video: "", videoUrl: "", productHuntId: "" }, stages: {} };
 
@@ -464,6 +489,56 @@ const commands = {
     save(r, m);
     if (parts[0] === "services") writeMcp(r, m);
     out(`${keyPath} = ${JSON.stringify(value)}`);
+  },
+
+  // ship-today signal [key=number ...] [--started YYYY-MM-DD]   record totals so far; with nothing, show where the bet stands
+  signal() {
+    const r = root();
+    const m = load(r);
+    const b = m.bet;
+    if (!b?.signal || !(b.target > 0)) fail("no bet yet: fill bet.claim, bet.signal and bet.target in ship.json (the brief)");
+    if (flags.started && flags.started !== true) b.started = new Date(String(flags.started)).toISOString();
+    if (args.length) {
+      const reading = { at: new Date().toISOString() };
+      for (const a of args) {
+        const [k, v] = a.split("=");
+        if (!/^[a-z][a-z0-9_]*$/i.test(k ?? "") || v === undefined || !Number.isFinite(Number(v))) fail(`not name=number: ${a}`);
+        reading[k] = Number(v);
+      }
+      if (!(b.signal in reading)) fail(`a reading must include the bet's own signal: ${b.signal}=<total so far>`);
+      b.started ??= reading.at; // the window opens with the first reading unless --started says otherwise
+      (b.readings ??= []).push(reading);
+    }
+    save(r, m);
+    out(`bet: ${b.claim}`);
+    out(`     ${b.target} ${b.signal} within ${b.days} days`);
+    if (!(b.readings ?? []).length) return out("no readings yet: ship-today signal visitors=<n> " + b.signal + "=<n>");
+    const keys = [...new Set(b.readings.flatMap((x) => Object.keys(x)))].filter((k) => k !== "at");
+    out("\n  " + ["date".padEnd(10), ...keys.map((k) => k.padStart(Math.max(8, k.length)))].join("  "));
+    for (const x of b.readings) out("  " + [x.at.slice(0, 10), ...keys.map((k) => String(x[k] ?? "-").padStart(Math.max(8, k.length)))].join("  "));
+    const s = betState(b);
+    out(`\n${b.signal}: ${s.have} of ${b.target} (${Math.round((s.have / b.target) * 100)}%), day ${s.day} of ${b.days}`);
+    if (s.last.visitors) out(`${b.signal} per 100 visitors: ${((s.have / s.last.visitors) * 100).toFixed(1)}  (${s.last.visitors} visitors)`);
+    if (s.state === "reached") out("target reached: the bet held. The person decides: `ship-today verdict go \"why\"`");
+    else if (s.state === "closed") out("the window has closed short of the target. The person decides: `ship-today verdict change|stop \"why\"` (or go, with the reason)");
+    else out(`${s.left} day${s.left === 1 ? "" : "s"} left. Too few visitors to judge is a reach problem, not an answer: put it in front of more people first.`);
+  },
+
+  // ship-today verdict <go|change|stop> "why"   the person's decision on the bet
+  verdict() {
+    const r = root();
+    const m = load(r);
+    const [v, ...why] = args;
+    if (!["go", "change", "stop"].includes(v) || !why.length) fail('usage: ship-today verdict <go|change|stop> "one line: why, with the numbers"');
+    if (!(m.bet?.readings ?? []).length) fail("no readings: a verdict needs numbers. `ship-today signal ...` first");
+    Object.assign(m.bet, { verdict: v, why: why.join(" "), decided: new Date().toISOString() });
+    if (v === "change") {
+      // Keep the product, test a different bet: the old one is filed and the brief opens again.
+      (m.bets ??= []).push(m.bet);
+      m.bet = { claim: "", signal: m.bet.signal, target: m.bet.target, days: m.bet.days, readings: [], verdict: "" };
+    }
+    save(r, m);
+    out(v === "change" ? `filed as bet ${m.bets.length}. Next: a new bet.claim that changes one thing (who, the promise, or the price), then \`ship-today status\`` : `verdict: ${v}. ${why.join(" ")}`);
   },
 
   done() {
@@ -1256,7 +1331,7 @@ function go(idea) {
   process.exit(r.status ?? 1);
 }
 
-const HELP = `ship-today: one idea in, one launched product out.
+const HELP = `ship-today: one idea in, one launched product out, and an answer on whether anyone wants it.
 
   ship-today "a habit tracker for dog owners"    start a product (opens Claude Code)
   ship-today status                              where this product is and what comes next
@@ -1273,6 +1348,7 @@ const HELP = `ship-today: one idea in, one launched product out.
   product   new, status, set, done, supabase, vercel, env
   ship      check, deploy, stripe-webhook
   launch    voice, frames, launch-kit
+  validate  signal, verdict
 `;
 
 if (command === "help" || flags.help || (!command && !process.stdin.isTTY && !flags.yes)) {

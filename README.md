@@ -9,7 +9,8 @@
 **One idea in. One launched product out.**
 
 A skill and CLI for AI coding tools that takes an idea all the way to a live,
-paid, launched product, on your machine and your own accounts.
+launched product and a real answer on whether anyone wants it, on your
+machine and your own accounts.
 
 <p>
   <a href="https://ship-today.dev"><img src="https://img.shields.io/badge/Website-ship--today-ff7a29?style=for-the-badge&logo=vercel&logoColor=white" alt="Website"></a>
@@ -40,6 +41,25 @@ npx ship-today "a habit tracker for dog owners"
 App builders stop at the app. Ship Today keeps going: sign-in, payments,
 deploy, a launch video and a Product Hunt draft. A script runs every step that
 needs no judgement, and the model does the rest.
+
+## Prompt to validation
+
+The product is not the goal. The answer is. Every run follows one line:
+
+```
+idea -> bet -> smallest product that can test it -> video, Product Hunt, short videos -> count -> verdict
+```
+
+- **The bet** is written before any code: who will do what, the one number
+  that proves it, how many, by when. "Pub quiz hosts will pay $9 a month: 10
+  paid in 14 days."
+- **The build** is only what the bet needs: the core loop, the pitch, the way
+  to pay or sign up, and the count.
+- **The launch is the test.** A launch video, two or three short videos with
+  different hooks, and Product Hunt put the claim in front of strangers.
+- **The verdict.** `ship-today signal` records the real numbers against the
+  bet, and you decide: go, change one thing and ask again, or stop. Upvotes
+  and views are counted as reach, never as proof.
 
 ## Any stack
 
@@ -143,7 +163,8 @@ Then say `/ship-today your idea` in any Claude Code session.
 | 6 | Build | The one thing your product does, working end to end | the model |
 | 7 | Check | The stack's own checks: for Next.js, typecheck, lint, production build, a request to every page | `ship-today check` |
 | 8 | Deploy | Live on your own Vercel account, keys pushed for you; other stacks ship their own way (a release, a store build, a registry) | `ship-today deploy` |
-| 9 | Launch | Launch video, gallery stills, Product Hunt draft | brag, `ship-today launch-kit` |
+| 9 | Launch | Launch video, short videos, gallery stills, Product Hunt draft | brag, `ship-today launch-kit` |
+| 10 | Validate | Counts the signal against the bet written at the start, and records go, change or stop | `ship-today signal`, `ship-today verdict` |
 
 A product's state lives in `ship.json` in its own repo. `ship-today status`
 reads it and always says what comes next, so a run can stop and pick up again
@@ -207,6 +228,8 @@ ship-today help                 everything
 | Launch | `voice "text"` | ElevenLabs narration for the video |
 | | `frames` | Gallery stills from the launch video |
 | | `launch-kit` | The Product Hunt fields, from `ship.json` |
+| Validate | `signal visitors=412 paid=3` | Records totals so far and shows where the bet stands |
+| | `verdict go\|change\|stop "why"` | Records the decision; `change` opens a new bet |
 
 ## What you need
 
@@ -249,6 +272,7 @@ skills/ship-today/
   SKILL.md                    the stages
   scripts/ship.mjs            the CLI: one file, no dependencies
   templates/                  files laid over a fresh create-next-app
+  references/validate.md      the bet, the tests, the count and the verdict
   references/layer0.md        how a stack is researched and its skills collected
   references/stack.md         Supabase, Stripe and Next.js rules and traps
   references/launch.md        the video and Product Hunt
